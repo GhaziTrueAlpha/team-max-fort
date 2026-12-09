@@ -1,0 +1,3453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Firefighter &amp; Disaster Management Training Academy — WebXR &amp; Desktop Simulator</title>
+  <!-- A-Frame 1.6.0 for WebXR (Meta Quest 3S) and Three.js Desktop 3D -->
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: rgba(11, 16, 26, 0.92);
+      --bg-panel: rgba(18, 26, 42, 0.94);
+      --bg-card: rgba(28, 40, 64, 0.86);
+      --border: rgba(255, 138, 43, 0.35);
+      --border-soft: rgba(148, 163, 184, 0.24);
+      --accent: #ff6b2b;
+      --accent-2: #fbbf24;
+      --safe: #22c55e;
+      --danger: #ef4444;
+      --info: #38bdf8;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --font-scale: 1;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #090d16; color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      font-size: calc(15px * var(--font-scale));
+      user-select: none;
+    }
+
+    body.text-small { --font-scale: 0.88; }
+    body.text-medium { --font-scale: 1; }
+    body.text-large { --font-scale: 1.18; }
+
+    body.high-contrast {
+      --bg-dark: #000000;
+      --bg-panel: #0a0a0a;
+      --bg-card: #161616;
+      --border: #ffff00;
+      --border-soft: #ffffff;
+      --text: #ffffff;
+      --muted: #f1f5f9;
+    }
+
+    #aframe-container {
+      position: fixed; inset: 0; z-index: 1;
+    }
+
+    /* Overlay System */
+    .ui-layer {
+      position: fixed; inset: 0; z-index: 10; pointer-events: none;
+    }
+    .pointer-auto { pointer-events: auto; }
+    .hidden { display: none !important; }
+
+    /* Center Crosshair for Desktop Gameplay */
+    #desktop-reticle {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
+      pointer-events: none; z-index: 12;
+      transition: transform 0.1s ease, border-color 0.1s ease, background 0.1s ease;
+    }
+    #desktop-reticle.target-active {
+      transform: translate(-50%, -50%) scale(1.45);
+      border-color: var(--accent-2);
+      background: rgba(251, 191, 36, 0.35);
+    }
+
+    #interact-prompt {
+      position: fixed; top: calc(50% + 22px); left: 50%; transform: translateX(-50%);
+      background: rgba(11, 16, 26, 0.9); border: 1px solid var(--accent-2);
+      padding: 6px 14px; border-radius: 999px; font-size: 0.9rem; font-weight: 600;
+      color: #fef08a; white-space: nowrap; pointer-events: none; z-index: 12;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+    }
+
+    /* Main Menu & Modal Shell */
+    #menu-overlay {
+      position: fixed; inset: 0; z-index: 30;
+      background: radial-gradient(circle at 20% 20%, rgba(255, 107, 43, 0.14), transparent 45%),
+                  radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.12), transparent 45%),
+                  rgba(7, 11, 19, 0.86);
+      backdrop-filter: blur(8px);
+      display: flex; flex-direction: column; padding: 18px 24px; overflow-y: auto;
+    }
+
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; padding: 14px 20px; background: var(--bg-panel);
+      border: 1px solid var(--border); border-radius: 16px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    }
+
+    .brand {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .brand-badge {
+      width: 48px; height: 48px; border-radius: 12px;
+      background: linear-gradient(135deg, #ef4444, #f97316);
+      display: grid; place-items: center; font-size: 24px; font-weight: 900;
+      box-shadow: 0 4px 14px rgba(239, 68, 68, 0.45);
+    }
+    .brand h1 { margin: 0; font-size: 1.3rem; letter-spacing: 0.02em; }
+    .brand p { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+
+    .stats-strip {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    .stat-pill {
+      background: var(--bg-card); border: 1px solid var(--border-soft);
+      border-radius: 10px; padding: 7px 12px; min-width: 95px;
+    }
+    .stat-pill .label { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
+    .stat-pill .val { font-size: 1.05rem; font-weight: 700; color: var(--accent-2); }
+
+    .menu-layout {
+      display: grid; grid-template-columns: 280px 1fr; gap: 18px;
+      margin-top: 16px; flex: 1; min-height: 0;
+    }
+    @media (max-width: 900px) {
+      .menu-layout { grid-template-columns: 1fr; }
+    }
+
+    .nav-rail {
+      background: var(--bg-panel); border: 1px solid var(--border-soft);
+      border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px;
+      height: fit-content;
+    }
+    .nav-btn {
+      width: 100%; text-align: left; border: 1px solid transparent;
+      background: transparent; color: var(--text); padding: 11px 14px;
+      border-radius: 10px; cursor: pointer; font-size: 0.95rem; font-weight: 600;
+      display: flex; align-items: center; justify-content: space-between;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .nav-btn:hover { background: rgba(255, 255, 255, 0.07); transform: translateX(2px); }
+    .nav-btn.active {
+      background: linear-gradient(90deg, rgba(255, 107, 43, 0.28), rgba(255, 107, 43, 0.08));
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .nav-btn.primary-cta {
+      background: linear-gradient(135deg, #f97316, #dc2626);
+      color: #fff; font-weight: 700; box-shadow: 0 6px 18px rgba(220, 38, 38, 0.35);
+    }
+    .nav-btn.primary-cta:hover { filter: brightness(1.08); }
+
+    .content-stage {
+      background: var(--bg-panel); border: 1px solid var(--border-soft);
+      border-radius: 16px; padding: 20px; overflow-y: auto; max-height: calc(100vh - 150px);
+    }
+
+    .section-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+      gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-soft); padding-bottom: 12px;
+    }
+    .section-header h2 { margin: 0; font-size: 1.35rem; }
+    .section-header p { margin: 4px 0 0; color: var(--muted); font-size: 0.92rem; }
+
+    .grid-cards {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px;
+    }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border-soft);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .card h3 { margin: 0; font-size: 1.05rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card p { margin: 0; font-size: 0.88rem; color: var(--muted); line-height: 1.45; }
+
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag {
+      font-size: 0.74rem; padding: 3px 8px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3);
+      font-weight: 600;
+    }
+    .tag.warn { background: rgba(251, 191, 36, 0.15); color: #fde047; border-color: rgba(251, 191, 36, 0.35); }
+    .tag.safe { background: rgba(34, 197, 94, 0.15); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+    .tag.danger { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+
+    .btn {
+      border: 1px solid var(--border-soft); background: rgba(255,255,255,0.08);
+      color: var(--text); padding: 9px 14px; border-radius: 9px; cursor: pointer;
+      font-weight: 600; font-size: 0.88rem; transition: all 0.15s;
+    }
+    .btn:hover { background: rgba(255,255,255,0.16); }
+    .btn.primary { background: linear-gradient(135deg, #f97316, #ea580c); border-color: #fb923c; color: #fff; }
+    .btn.primary:hover { filter: brightness(1.1); }
+    .btn.safe { background: #16a34a; border-color: #22c55e; color: #fff; }
+    .btn.danger { background: #dc2626; border-color: #ef4444; color: #fff; }
+    .btn.sm { padding: 6px 10px; font-size: 0.8rem; }
+
+    .disclaimer-box {
+      background: rgba(234, 179, 8, 0.12); border: 1px solid rgba(234, 179, 8, 0.45);
+      border-radius: 12px; padding: 12px 15px; font-size: 0.86rem; color: #fef08a;
+      line-height: 1.45; margin-top: 12px;
+    }
+
+    /* In-Game HUD */
+    #game-hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 15;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 14px;
+    }
+    .hud-top {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+    }
+    .hud-box {
+      background: var(--bg-dark); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 14px; pointer-events: auto;
+      backdrop-filter: blur(6px); max-width: 440px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .hud-title { font-weight: 700; font-size: 0.98rem; color: var(--accent-2); margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+    .hud-sub { font-size: 0.84rem; color: var(--muted); line-height: 1.38; }
+
+    .hud-metrics {
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    }
+    .metric-chip {
+      background: var(--bg-dark); border: 1px solid var(--border-soft);
+      border-radius: 10px; padding: 8px 12px; pointer-events: auto; text-align: center;
+    }
+    .metric-chip .k { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; }
+    .metric-chip .v { font-size: 1rem; font-weight: 800; }
+
+    .hud-bottom {
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap;
+    }
+    .controls-guide {
+      background: var(--bg-dark); border: 1px solid var(--border-soft);
+      border-radius: 10px; padding: 8px 12px; font-size: 0.78rem; color: var(--muted);
+      line-height: 1.4; pointer-events: auto;
+    }
+    .kbd {
+      display: inline-block; padding: 1px 6px; border-radius: 4px;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22);
+      color: #fff; font-weight: 700; font-family: monospace; font-size: 0.76rem;
+    }
+
+    #subtitle-bar {
+      position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%);
+      max-width: min(720px, 90vw); background: rgba(0, 0, 0, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px;
+      padding: 9px 16px; text-align: center; font-size: 0.94rem; color: #fff;
+      z-index: 22; pointer-events: none;
+    }
+
+    #feedback-toast-stack {
+      position: fixed; top: 82px; right: 16px; z-index: 25;
+      display: flex; flex-direction: column; gap: 8px; max-width: 340px; pointer-events: none;
+    }
+    .toast {
+      padding: 10px 14px; border-radius: 10px; font-size: 0.86rem; font-weight: 600;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.45); border-left: 5px solid #fff;
+      background: rgba(15, 23, 42, 0.95); color: #fff; animation: slideIn 0.2s ease;
+    }
+    .toast.good { border-left-color: var(--safe); }
+    .toast.bad { border-left-color: var(--danger); }
+    .toast.info { border-left-color: var(--info); }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+
+    /* Interactive Modal (Decision / Quiz / Equipment Inspect / Mission Report / Pause) */
+    #modal-backdrop {
+      position: fixed; inset: 0; z-index: 40;
+      background: rgba(5, 9, 17, 0.82); backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      width: min(760px, 96vw); max-height: 90vh; overflow-y: auto;
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 16px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    }
+    .modal-card h2 { margin-top: 0; }
+    .choice-list { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+    .choice-btn {
+      text-align: left; padding: 12px 14px; border-radius: 10px;
+      background: var(--bg-card); border: 1px solid var(--border-soft);
+      color: var(--text); cursor: pointer; font-size: 0.92rem; font-weight: 600;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .choice-btn:hover { border-color: var(--accent); background: rgba(255, 107, 43, 0.14); }
+    .choice-btn.correct { border-color: var(--safe); background: rgba(34, 197, 94, 0.2); }
+    .choice-btn.wrong { border-color: var(--danger); background: rgba(239, 68, 68, 0.2); }
+
+    .progress-bar-wrap {
+      width: 100%; height: 10px; background: rgba(255,255,255,0.1);
+      border-radius: 999px; overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%; background: linear-gradient(90deg, #f97316, #22c55e);
+      transition: width 0.3s ease;
+    }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+
+    .range-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    input[type="range"] { accent-color: var(--accent); }
+    select {
+      background: #0f172a; color: #fff; border: 1px solid var(--border-soft);
+      border-radius: 8px; padding: 6px 10px;
+    }
+  </style>
+</head>
+<body class="text-medium">
+
+  <!-- 3D A-Frame WebXR Scene -->
+  <div id="aframe-container">
+    <a-scene
+      id="sim-scene"
+      renderer="antialias: true; colorManagement: true; physicallyCorrectLights: false; foveationLevel: 1; highRefreshRate: true;"
+      vr-mode-ui="enabled: true"
+      webxr="optionalFeatures: local-floor, bounded-floor, hand-tracking;"
+      background="color: #0b1320">
+
+      <!-- Shared Reusable Geometries & Mixins -->
+      <a-assets id="sim-assets"></a-assets>
+
+      <!-- Global Lighting (kept minimal for Quest 3S 72/90Hz performance) -->
+      <a-entity id="global-lights">
+        <a-light id="ambient-light" type="ambient" color="#cbd5e1" intensity="0.72"></a-light>
+        <a-light id="dir-light" type="directional" color="#fff7ed" intensity="0.75" position="8 14 6"></a-light>
+      </a-entity>
+
+      <!-- Player Rig: Supports Desktop (WASD + Mouse) and Meta Quest 3S (Teleport + Snap/Smooth Turn + Laser Rays) -->
+      <a-entity id="player-rig" position="0 0 6" vr-locomotion desktop-controls>
+        <a-entity id="player-head" position="0 1.6 0">
+          <a-camera id="player-camera" look-controls="enabled: false" wasd-controls="enabled: false">
+            <!-- Subtle Desktop Equipped Tool Viewmodel -->
+            <a-entity id="equipped-viewmodel" position="0.34 -0.28 -0.55" visible="false"></a-entity>
+          </a-camera>
+        </a-entity>
+
+        <!-- Left Controller (Meta Quest 3S): Teleport + Menu Toggle + Laser Pointer -->
+        <a-entity id="left-hand"
+          oculus-touch-controls="hand: left; model: true"
+          laser-controls="hand: left"
+          raycaster="objects: .vr-clickable, .interactable; far: 16; interval: 60"
+          line="color: #38bdf8; opacity: 0.85"
+          vr-controller-handler="hand: left">
+          <!-- Wrist Mini HUD attached to Left Hand in VR -->
+          <a-entity id="vr-wrist-panel" position="0 0.08 -0.14" rotation="-35 0 0" visible="false">
+            <a-plane width="0.28" height="0.16" color="#0f172a" material="shader: flat; opacity: 0.92"></a-plane>
+            <a-text id="vr-wrist-text" value="VR HUD" position="-0.125 0.06 0.005" width="0.26" wrap-count="30" color="#f8fafc"></a-text>
+          </a-entity>
+        </a-entity>
+
+        <!-- Right Controller (Meta Quest 3S): Interact / Grab / PASS Spray + Snap Turn -->
+        <a-entity id="right-hand"
+          oculus-touch-controls="hand: right; model: true"
+          laser-controls="hand: right"
+          raycaster="objects: .vr-clickable, .interactable; far: 18; interval: 50"
+          line="color: #fb923c; opacity: 0.9"
+          vr-controller-handler="hand: right">
+          <a-entity id="vr-equipped-right" position="0 -0.04 -0.12" visible="false"></a-entity>
+        </a-entity>
+      </a-entity>
+
+      <!-- Teleport Target Ring -->
+      <a-entity id="teleport-marker" visible="false">
+        <a-ring radius-inner="0.28" radius-outer="0.38" rotation="-90 0 0" color="#38bdf8" material="shader: flat; opacity: 0.9"></a-ring>
+        <a-cylinder radius="0.03" height="0.5" position="0 0.25 0" color="#38bdf8" material="shader: flat; opacity: 0.65"></a-cylinder>
+      </a-entity>
+
+      <!-- World-Space Interactive VR Menu Board (Usable inside Quest 3S headset!) -->
+      <a-entity id="vr-world-menu" position="0 1.85 1.8" visible="false"></a-entity>
+
+      <!-- Dynamic Scenario / Academy / Equipment 3D World Container -->
+      <a-entity id="world-root"></a-entity>
+
+    </a-scene>
+  </div>
+
+  <!-- Desktop Crosshair & Contextual Prompt -->
+  <div id="desktop-reticle" class="hidden"></div>
+  <div id="interact-prompt" class="hidden"></div>
+
+  <!-- In-Game HUD -->
+  <div id="game-hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-box">
+        <div class="hud-title">
+          <span id="hud-mode-badge">MISSION</span>
+          <span id="hud-mission-name">Residential House Fire</span>
+        </div>
+        <div id="hud-objective" class="hud-sub">Objective loading...</div>
+        <div id="hud-equipped-bar" class="hud-sub" style="margin-top:6px; color:#7dd3fc;"></div>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="metric-chip">
+          <div class="k">Safety Score</div>
+          <div id="hud-score" class="v" style="color: var(--safe);">100</div>
+        </div>
+        <div class="metric-chip">
+          <div class="k">Time</div>
+          <div id="hud-timer" class="v">00:00</div>
+        </div>
+        <div class="metric-chip">
+          <div class="k">Stance</div>
+          <div id="hud-stance" class="v" style="color: var(--info);">Standing</div>
+        </div>
+        <button class="btn primary pointer-auto" id="hud-menu-btn" title="ESC">Menu / Pause</button>
+        <button class="btn pointer-auto" id="hud-hint-btn">Hint</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="controls-guide" id="controls-guide-box">
+        <strong>Desktop:</strong> <span class="kbd">WASD</span> Move &bull;
+        <span class="kbd">Mouse</span> Look (Click scene) &bull;
+        <span class="kbd">E</span> / <span class="kbd">Click</span> Interact &bull;
+        <span class="kbd">F</span> Use/Equip Tool &bull;
+        <span class="kbd">C</span> Stay Low (Smoke) &bull;
+        <span class="kbd">Space</span> Jump &bull;
+        <span class="kbd">Wheel</span> Zoom &bull;
+        <span class="kbd">ESC</span> Pause/Menu
+        <br />
+        <strong>Meta Quest 3S VR:</strong> Left Stick Teleport &bull; Right Stick Snap Turn &bull; Trigger Select/Use &bull; Grip Grab &bull; X/Y Menu/Crouch
+      </div>
+      <div class="hud-box" id="hud-action-strip" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button class="btn sm" id="btn-toggle-crouch">Stay Low (C)</button>
+        <button class="btn sm" id="btn-sim-call">Sim Call 911 / Emergency</button>
+        <button class="btn sm" id="btn-enter-vr">Enter VR (Quest 3S)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtitles & Toast Notifications -->
+  <div id="subtitle-bar" class="hidden"></div>
+  <div id="feedback-toast-stack"></div>
+
+  <!-- Main Menu & Academy Dashboard Overlay -->
+  <div id="menu-overlay" class="pointer-auto">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-badge">&#x1F692;</div>
+        <div>
+          <h1>Firefighter &amp; Disaster Management Training Academy</h1>
+          <p>Interactive WebXR (Meta Quest 3S) &amp; Desktop Safety Simulator</p>
+        </div>
+      </div>
+      <div class="stats-strip" id="menu-stats-strip"></div>
+    </div>
+
+    <div class="menu-layout">
+      <nav class="nav-rail" id="main-nav">
+        <button class="nav-btn primary-cta" data-tab="start">&#x25B6; Start Training</button>
+        <button class="nav-btn active" data-tab="home">&#x1F3E0; Academy Hub</button>
+        <button class="nav-btn" data-tab="academy">&#x1F393; Training Academy (L1-L5)</button>
+        <button class="nav-btn" data-tab="scenarios">&#x1F525; Scenario Missions (14)</button>
+        <button class="nav-btn" data-tab="disasters">&#x1F30D; Disaster Management (4)</button>
+        <button class="nav-btn" data-tab="lab">&#x1F9EA; Fire Safety Laboratory</button>
+        <button class="nav-btn" data-tab="equipment">&#x1F9EF; Emergency Equipment Room</button>
+        <button class="nav-btn" data-tab="free">&#x1F6B6; Free Exploration</button>
+        <button class="nav-btn" data-tab="dashboard">&#x1F4CA; Performance Dashboard</button>
+        <button class="nav-btn" data-tab="achievements">&#x1F3C6; Achievements &amp; Rewards</button>
+        <button class="nav-btn" data-tab="settings">&#x2699; Settings &amp; Accessibility</button>
+        <button class="nav-btn" data-tab="howto">&#x2753; How to Play &amp; WebXR</button>
+      </nav>
+      <main class="content-stage" id="menu-content"></main>
+    </div>
+  </div>
+
+  <!-- Generic Interactive Modal (Quizzes, Equipment Inspector, Decision Prompts, Mission Report) -->
+  <div id="modal-backdrop" class="hidden pointer-auto">
+    <div class="modal-card" id="modal-content"></div>
+  </div>
+
+  <script>
+  'use strict';
+
+  /* ============================================================================
+   * 1. PERSISTENT PROFILE, GAMIFICATION, ACHIEVEMENTS & SETTINGS
+   * ========================================================================== */
+  const STORAGE_KEY = 'ff_disaster_academy_v1';
+
+  const DEFAULT_PROFILE = {
+    xp: 0,
+    completedMissions: {},   // id -> { bestScore, medal, attempts, lastTime }
+    completedAcademy: {},    // id -> { score, quizPassed }
+    completedDisasters: {},  // id -> { score, quizPassed }
+    equipmentStudied: {},    // id -> { inspected, quizPassed }
+    dailyChallenge: { date: '', id: '', completed: false },
+    stats: {
+      hazardsIdentified: 0,
+      hazardsTotal: 0,
+      correctDecisions: 0,
+      incorrectDecisions: 0,
+      evacCorrect: 0,
+      evacTotal: 0,
+      equipmentQuizCorrect: 0,
+      equipmentQuizTotal: 0
+    },
+    achievements: {},
+    settings: {
+      volume: 0.65,
+      muted: false,
+      voiceGuidance: false,
+      subtitles: true,
+      textSize: 'medium',
+      highContrast: false,
+      guidedMode: true,
+      hints: true,
+      vrLocomotion: 'teleport', // 'teleport' | 'smooth'
+      vrTurnMode: 'snap',       // 'snap' | 'smooth'
+      vrSnapAngle: 45,
+      vrTurnSpeed: 90,
+      vrPosture: 'standing'     // 'standing' | 'seated'
+    }
+  };
+
+  const ACHIEVEMENTS_DEF = [
+    { id: 'hazard_detective', name: 'Hazard Detective', icon: '🔍', desc: 'Identify and remediate 10+ fire hazards across training or missions.' },
+    { id: 'fire_safety_expert', name: 'Fire Safety Expert', icon: '🎓', desc: 'Complete all 5 Training Academy levels.' },
+    { id: 'evacuation_master', name: 'Evacuation Master', icon: '🚪', desc: 'Complete 5 emergency evacuation scenarios with Gold or Silver medal.' },
+    { id: 'emergency_awareness', name: 'Emergency Awareness Champion', icon: '📣', desc: 'Raise alarms, call simulated emergency services, and pass final assessment.' },
+    { id: 'prevention_specialist', name: 'Fire Prevention Specialist', icon: '🛡️', desc: 'Achieve 90%+ safety score in Level 2 Prevention & Kitchen Fire.' },
+    { id: 'disaster_trainee', name: 'Disaster Management Trainee', icon: '🌍', desc: 'Complete all 4 non-fire disaster modules (Earthquake, Flood, Cyclone, Chemical).' },
+    { id: 'safety_first', name: 'Safety First Champion', icon: '🏆', desc: 'Earn 5 Gold medals while prioritizing evacuation over risky actions.' },
+    { id: 'equipment_scholar', name: 'Equipment Specialist', icon: '🧯', desc: 'Inspect and pass quizzes for at least 8 emergency equipment items.' }
+  ];
+
+  function loadProfile() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return structuredClone(DEFAULT_PROFILE);
+      const parsed = JSON.parse(raw);
+      return {
+        ...structuredClone(DEFAULT_PROFILE),
+        ...parsed,
+        stats: { ...DEFAULT_PROFILE.stats, ...(parsed.stats || {}) },
+        settings: { ...DEFAULT_PROFILE.settings, ...(parsed.settings || {}) }
+      };
+    } catch (e) {
+      return structuredClone(DEFAULT_PROFILE);
+    }
+  }
+
+  let profile = loadProfile();
+  function saveProfile() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch (e) {}
+  }
+
+  function getTrainingLevel(xp) {
+    return Math.floor(xp / 250) + 1;
+  }
+
+  function getOverallSafetyScore() {
+    const scores = [
+      ...Object.values(profile.completedMissions).map(m => m.bestScore),
+      ...Object.values(profile.completedAcademy).map(a => a.score),
+      ...Object.values(profile.completedDisasters).map(d => d.score)
+    ];
+    if (!scores.length) return 100;
+    return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  }
+
+  function getMedalForScore(score) {
+    if (score >= 90) return 'Gold';
+    if (score >= 75) return 'Silver';
+    if (score >= 60) return 'Bronze';
+    return 'Needs Review';
+  }
+
+  function getTrainingProgressPct() {
+    const totalUnits = 5 + 14 + 4 + 13; // Academy(5) + Scenarios(14) + Disasters(4) + Equipment(13)
+    const done = Object.keys(profile.completedAcademy).length +
+                 Object.keys(profile.completedMissions).length +
+                 Object.keys(profile.completedDisasters).length +
+                 Object.values(profile.equipmentStudied).filter(e => e.quizPassed).length;
+    return Math.min(100, Math.round((done / totalUnits) * 100));
+  }
+
+  function evaluateAchievements() {
+    const newlyUnlocked = [];
+    const unlock = (id) => {
+      if (!profile.achievements[id]) {
+        profile.achievements[id] = { unlockedAt: new Date().toISOString() };
+        const def = ACHIEVEMENTS_DEF.find(a => a.id === id);
+        if (def) newlyUnlocked.push(def);
+      }
+    };
+
+    if (profile.stats.hazardsIdentified >= 10) unlock('hazard_detective');
+    if (Object.keys(profile.completedAcademy).length >= 5) unlock('fire_safety_expert');
+
+    const goodEvacs = Object.values(profile.completedMissions).filter(m => m.medal === 'Gold' || m.medal === 'Silver').length;
+    if (goodEvacs >= 5) unlock('evacuation_master');
+
+    if (profile.completedAcademy['final_assessment']) unlock('emergency_awareness');
+    if ((profile.completedAcademy['level_2']?.score || 0) >= 90 || (profile.completedMissions['kitchen_fire']?.bestScore || 0) >= 90) {
+      unlock('prevention_specialist');
+    }
+    if (Object.keys(profile.completedDisasters).length >= 4) unlock('disaster_trainee');
+
+    const goldCount = Object.values(profile.completedMissions).filter(m => m.medal === 'Gold').length;
+    if (goldCount >= 5) unlock('safety_first');
+
+    const eqPassed = Object.values(profile.equipmentStudied).filter(e => e.quizPassed).length;
+    if (eqPassed >= 8) unlock('equipment_scholar');
+
+    if (newlyUnlocked.length) {
+      saveProfile();
+      newlyUnlocked.forEach(a => showToast(`Achievement Unlocked: ${a.icon} ${a.name}!`, 'good'));
+    }
+  }
+
+  /* ============================================================================
+   * 2. PROCEDURAL CANVAS TEXTURES & WEB AUDIO SYNTHESIZER
+   * ========================================================================== */
+  const TextureCache = {};
+  function makeCanvasTexture(key, width, height, drawFn, repeatX = 1, repeatY = 1) {
+    if (TextureCache[key]) return TextureCache[key];
+    const c = document.createElement('canvas');
+    c.width = width; c.height = height;
+    const ctx = c.getContext('2d');
+    drawFn(ctx, width, height);
+    const url = c.toDataURL('image/png');
+    const img = document.createElement('img');
+    img.id = 'tex-' + key;
+    img.src = url;
+    document.getElementById('sim-assets').appendChild(img);
+    TextureCache[key] = { src: '#' + img.id, repeat: `${repeatX} ${repeatY}` };
+    return TextureCache[key];
+  }
+
+  function initProceduralTextures() {
+    makeCanvasTexture('wood', 256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#7c5338'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#6e472f' : '#895e41';
+        ctx.fillRect(0, i * 32, w, 30);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(0, i * 32 + 30, w, 2);
+      }
+    }, 4, 4);
+
+    makeCanvasTexture('tile', 256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 4;
+      for (let x = 0; x <= w; x += 64) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y <= h; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+    }, 4, 4);
+
+    makeCanvasTexture('concrete', 256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#475569'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 600; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
+        ctx.fillRect(Math.random() * w, Math.random() * h, 4, 4);
+      }
+    }, 5, 5);
+
+    makeCanvasTexture('grass', 256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#2d5a27'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 700; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? '#3a7233' : '#1e421a';
+        ctx.fillRect(Math.random() * w, Math.random() * h, 3, 6);
+      }
+    }, 8, 8);
+
+    makeCanvasTexture('hazard_stripe', 256, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#eab308'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#111827';
+      for (let x = -128; x < w + 128; x += 48) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 24, 0);
+        ctx.lineTo(x + 24 - h, h); ctx.lineTo(x - h, h); ctx.closePath(); ctx.fill();
+      }
+    }, 2, 1);
+
+    makeCanvasTexture('exit_sign', 256, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#065f46'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#34d399'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, w - 8, h - 8);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 58px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('EXIT ➔', w / 2, h / 2);
+    });
+
+    makeCanvasTexture('elevator_warn', 256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#991b1b'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 10; ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+      ctx.font = 'bold 28px sans-serif'; ctx.fillText('IN CASE OF FIRE', w/2, 58);
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 34px sans-serif'; ctx.fillText('DO NOT USE', w/2, 118);
+      ctx.fillText('ELEVATOR', w/2, 160);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px sans-serif'; ctx.fillText('USE STAIRS', w/2, 210);
+    });
+
+    makeCanvasTexture('assembly_sign', 256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#15803d'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, w - 20, h - 20);
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+      ctx.font = 'bold 30px sans-serif'; ctx.fillText('EMERGENCY', w/2, 70);
+      ctx.fillText('ASSEMBLY', w/2, 115);
+      ctx.fillText('POINT', w/2, 160);
+      ctx.font = 'bold 40px sans-serif'; ctx.fillText('SAFE ZONE', w/2, 215);
+    });
+
+    makeCanvasTexture('chem_diamond', 256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, w, h);
+      const drawDia = (cx, cy, r, col, txt) => {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = col; ctx.fillRect(-r, -r, r*2, r*2);
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 4; ctx.strokeRect(-r, -r, r*2, r*2);
+        ctx.restore();
+        ctx.fillStyle = col === '#facc15' || col === '#ffffff' ? '#000' : '#fff';
+        ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(txt, cx, cy);
+      };
+      drawDia(128, 68, 38, '#ef4444', '3');
+      drawDia(68, 128, 38, '#3b82f6', '2');
+      drawDia(188, 128, 38, '#facc15', '1');
+      drawDia(128, 188, 38, '#ffffff', 'OX');
+    });
+  }
+
+  /* Web Audio Synthesizer */
+  const SoundFX = (() => {
+    let ctx = null;
+    let alarmTimer = null;
+
+    function ensureCtx() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) ctx = new AC();
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+
+    function playTone(freq, dur, type = 'sine', volScale = 0.25) {
+      if (profile.settings.muted || profile.settings.volume <= 0) return;
+      const c = ensureCtx(); if (!c) return;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, c.currentTime);
+      const v = profile.settings.volume * volScale;
+      gain.gain.setValueAtTime(v, c.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(); osc.stop(c.currentTime + dur);
+    }
+
+    function playNoise(dur, filterFreq = 900, volScale = 0.18) {
+      if (profile.settings.muted || profile.settings.volume <= 0) return;
+      const c = ensureCtx(); if (!c) return;
+      const bufSize = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, bufSize, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const filter = c.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = filterFreq;
+      const gain = c.createGain();
+      const v = profile.settings.volume * volScale;
+      gain.gain.setValueAtTime(v, c.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+      src.connect(filter); filter.connect(gain); gain.connect(c.destination);
+      src.start();
+    }
+
+    return {
+      chime() { playTone(587, 0.12, 'triangle', 0.22); setTimeout(() => playTone(880, 0.18, 'triangle', 0.22), 90); },
+      bad() { playTone(190, 0.22, 'sawtooth', 0.22); setTimeout(() => playTone(150, 0.28, 'sawtooth', 0.2), 140); },
+      door() { playNoise(0.14, 420, 0.22); playTone(130, 0.1, 'sine', 0.18); },
+      spray() { playNoise(0.25, 1900, 0.22); },
+      rumble() { playNoise(0.7, 110, 0.3); },
+      beep() { playTone(1100, 0.12, 'square', 0.16); },
+      fanfare() {
+        [523, 659, 784, 1046].forEach((f, idx) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.24), idx * 110));
+      },
+      startAlarm(kind = 'smoke') {
+        this.stopAlarm();
+        const interval = kind === 'smoke' ? 1400 : 900;
+        const tick = () => {
+          if (!SimEngine.active || SimEngine.paused) return;
+          if (kind === 'smoke') {
+            playTone(1850, 0.12, 'square', 0.11);
+            setTimeout(() => playTone(1850, 0.12, 'square', 0.11), 220);
+          } else {
+            playTone(720, 0.22, 'sawtooth', 0.11);
+            setTimeout(() => playTone(540, 0.22, 'sawtooth', 0.1), 230);
+          }
+        };
+        tick();
+        alarmTimer = setInterval(tick, interval);
+      },
+      stopAlarm() {
+        if (alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
+      }
+    };
+  })();
+
+  /* Subtitles & Toast Feedback */
+  let subtitleTimeout = null;
+  function speakAndSubtitle(text, forceSpeak = false) {
+    if (profile.settings.subtitles) {
+      const bar = document.getElementById('subtitle-bar');
+      bar.textContent = text;
+      bar.classList.remove('hidden');
+      clearTimeout(subtitleTimeout);
+      subtitleTimeout = setTimeout(() => bar.classList.add('hidden'), 6500);
+    }
+    if ((profile.settings.voiceGuidance || forceSpeak) && 'speechSynthesis' in window && !profile.settings.muted) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.02;
+        u.volume = Math.min(1, profile.settings.volume);
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+  }
+
+  function showToast(msg, kind = 'info') {
+    const stack = document.getElementById('feedback-toast-stack');
+    const div = document.createElement('div');
+    div.className = `toast ${kind}`;
+    div.textContent = msg;
+    stack.appendChild(div);
+    setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 220); }, 3600);
+  }
+
+  function applyAccessibilitySettings() {
+    document.body.classList.remove('text-small', 'text-medium', 'text-large', 'high-contrast');
+    document.body.classList.add('text-' + profile.settings.textSize);
+    if (profile.settings.highContrast) document.body.classList.add('high-contrast');
+    const head = document.getElementById('player-head');
+    if (head) head.setAttribute('position', `0 ${profile.settings.vrPosture === 'seated' ? 1.25 : 1.6} 0`);
+  }
+
+  /* ============================================================================
+   * 3. A-FRAME CUSTOM COMPONENTS (DESKTOP + META QUEST 3S WEBXR)
+   * ========================================================================== */
+  const InteractionState = {
+    hoveredEl: null,
+    equippedItem: null,
+    crouching: false,
+    inspectEl: null,
+    inspectDistance: 1.6,
+    worldBounds: { minX: -14, maxX: 14, minZ: -14, maxZ: 14 },
+    colliders: [] // { minX, maxX, minZ, maxZ, active: true }
+  };
+
+  function clampPlayerPosition(pos) {
+    const b = InteractionState.worldBounds;
+    pos.x = Math.max(b.minX, Math.min(b.maxX, pos.x));
+    pos.z = Math.max(b.minZ, Math.min(b.maxZ, pos.z));
+    for (const c of InteractionState.colliders) {
+      if (!c.active) continue;
+      const pad = 0.36;
+      if (pos.x > c.minX - pad && pos.x < c.maxX + pad && pos.z > c.minZ - pad && pos.z < c.maxZ + pad) {
+        const dx1 = Math.abs(pos.x - (c.minX - pad));
+        const dx2 = Math.abs((c.maxX + pad) - pos.x);
+        const dz1 = Math.abs(pos.z - (c.minZ - pad));
+        const dz2 = Math.abs((c.maxZ + pad) - pos.z);
+        const m = Math.min(dx1, dx2, dz1, dz2);
+        if (m === dx1) pos.x = c.minX - pad;
+        else if (m === dx2) pos.x = c.maxX + pad;
+        else if (m === dz1) pos.z = c.minZ - pad;
+        else pos.z = c.maxZ + pad;
+      }
+    }
+  }
+
+  AFRAME.registerComponent('desktop-controls', {
+    init() {
+      this.keys = {};
+      this.yaw = 0;
+      this.pitch = 0;
+      this.velY = 0;
+      this.dragging = false;
+      this.lastX = 0; this.lastY = 0;
+      this.raycaster = new THREE.Raycaster();
+      this.raycaster.far = 7.5;
+      this.dirVec = new THREE.Vector3();
+      this.rightVec = new THREE.Vector3();
+
+      this.onKeyDown = (e) => {
+        if (e.code === 'Escape') {
+          if (!document.getElementById('modal-backdrop').classList.contains('hidden')) {
+            closeModal();
+          } else if (SimEngine.active) {
+            togglePauseMenu();
+          }
+          return;
+        }
+        if (!SimEngine.active || SimEngine.paused || isModalOpen()) return;
+        this.keys[e.code] = true;
+        if (e.code === 'KeyE') triggerHoveredInteraction();
+        if (e.code === 'KeyF') useEquippedTool();
+        if (e.code === 'KeyC') toggleCrouch();
+        if (e.code === 'Space' && this.el.object3D.position.y <= 0.02) {
+          this.velY = 4.6;
+        }
+      };
+
+      this.onKeyUp = (e) => { this.keys[e.code] = false; };
+
+      this.onMouseDown = (e) => {
+        if (!SimEngine.active || SimEngine.paused || isModalOpen()) return;
+        const sceneEl = this.el.sceneEl;
+        if (sceneEl.is('vr-mode')) return;
+        if (e.target.closest('.pointer-auto')) return;
+        if (e.button === 0) {
+          this.dragging = true;
+          this.lastX = e.clientX; this.lastY = e.clientY;
+          // Request PointerLock if available, and also trigger interaction if hovering target
+          if (document.pointerLockElement !== sceneEl.canvas) {
+            try { sceneEl.canvas.requestPointerLock(); } catch (err) {}
+          } else {
+            triggerHoveredInteraction();
+          }
+        }
+      };
+
+      this.onMouseUp = () => { this.dragging = false; };
+
+      this.onMouseMove = (e) => {
+        if (!SimEngine.active || SimEngine.paused || isModalOpen()) return;
+        const sceneEl = this.el.sceneEl;
+        if (sceneEl.is('vr-mode')) return;
+        let dx = 0, dy = 0;
+        if (document.pointerLockElement === sceneEl.canvas) {
+          dx = e.movementX || 0; dy = e.movementY || 0;
+        } else if (this.dragging) {
+          dx = e.clientX - this.lastX; dy = e.clientY - this.lastY;
+          this.lastX = e.clientX; this.lastY = e.clientY;
+        } else {
+          return;
+        }
+        this.yaw -= dx * 0.0024;
+        this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - dy * 0.0024));
+      };
+
+      this.onWheel = (e) => {
+        if (!SimEngine.active || SimEngine.paused || isModalOpen()) return;
+        const cam = document.getElementById('player-camera');
+        if (InteractionState.inspectEl) {
+          InteractionState.inspectDistance = Math.max(0.8, Math.min(2.8, InteractionState.inspectDistance + e.deltaY * 0.001));
+        } else if (cam) {
+          const curFov = cam.getAttribute('camera')?.fov || 80;
+          const nextFov = Math.max(38, Math.min(85, curFov + e.deltaY * 0.03));
+          cam.setAttribute('camera', 'fov', nextFov);
+        }
+      };
+
+      window.addEventListener('keydown', this.onKeyDown);
+      window.addEventListener('keyup', this.onKeyUp);
+      window.addEventListener('mousedown', this.onMouseDown);
+      window.addEventListener('mouseup', this.onMouseUp);
+      window.addEventListener('mousemove', this.onMouseMove);
+      window.addEventListener('wheel', this.onWheel, { passive: true });
+    },
+    tick(time, dt) {
+      if (!SimEngine.active || SimEngine.paused || this.el.sceneEl.is('vr-mode')) return;
+      const d = Math.min(dt / 1000, 0.05);
+      const rigObj = this.el.object3D;
+      const head = document.getElementById('player-head');
+      const cam = document.getElementById('player-camera');
+      if (!head || !cam) return;
+
+      // Apply desktop look rotation
+      rigObj.rotation.y = this.yaw;
+      cam.object3D.rotation.x = this.pitch;
+
+      // Smooth crouch height
+      const targetH = InteractionState.crouching ? 0.95 : (profile.settings.vrPosture === 'seated' ? 1.25 : 1.6);
+      head.object3D.position.y += (targetH - head.object3D.position.y) * Math.min(1, d * 10);
+
+      // Movement
+      if (!isModalOpen()) {
+        let fwd = 0, strafe = 0;
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) fwd += 1;
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) fwd -= 1;
+        if (this.keys['KeyA'] || this.keys['ArrowLeft']) strafe -= 1;
+        if (this.keys['KeyD'] || this.keys['ArrowRight']) strafe += 1;
+
+        if (fwd !== 0 || strafe !== 0) {
+          const speed = InteractionState.crouching ? 2.4 : 4.2;
+          const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+          const vx = (-sinY * fwd + cosY * strafe);
+          const vz = (-cosY * fwd - sinY * strafe);
+          const len = Math.hypot(vx, vz) || 1;
+          rigObj.position.x += (vx / len) * speed * d;
+          rigObj.position.z += (vz / len) * speed * d;
+          clampPlayerPosition(rigObj.position);
+        }
+
+        // Simple jump gravity
+        if (rigObj.position.y > 0 || this.velY > 0) {
+          this.velY -= 12.5 * d;
+          rigObj.position.y += this.velY * d;
+          if (rigObj.position.y <= 0) { rigObj.position.y = 0; this.velY = 0; }
+        }
+      }
+
+      // Desktop center raycast for interactables
+      this.updateDesktopRaycast(cam);
+    },
+    updateDesktopRaycast(camEl) {
+      const camera = camEl.getObject3D('camera');
+      if (!camera) return;
+      this.raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const targets = [];
+      document.querySelectorAll('#world-root .interactable').forEach(el => {
+        if (el.object3D && el.object3D.visible) targets.push(el.object3D);
+      });
+      const hits = this.raycaster.intersectObjects(targets, true);
+      let foundEl = null;
+      if (hits.length > 0) {
+        let obj = hits[0].object;
+        while (obj && !obj.el?.classList?.contains('interactable')) obj = obj.parent;
+        if (obj && obj.el) foundEl = obj.el;
+      }
+
+      if (InteractionState.hoveredEl !== foundEl) {
+        if (InteractionState.hoveredEl) InteractionState.hoveredEl.emit('hover-end', {}, false);
+        InteractionState.hoveredEl = foundEl;
+        if (foundEl) foundEl.emit('hover-start', {}, false);
+      }
+
+      const reticle = document.getElementById('desktop-reticle');
+      const prompt = document.getElementById('interact-prompt');
+      if (foundEl && !isModalOpen() && !SimEngine.paused) {
+        reticle.classList.add('target-active');
+        const label = foundEl.getAttribute('data-label') || 'Interact';
+        prompt.textContent = `[E / Click] ${label}`;
+        prompt.classList.remove('hidden');
+      } else {
+        reticle.classList.remove('target-active');
+        prompt.classList.add('hidden');
+      }
+    }
+  });
+
+  AFRAME.registerComponent('vr-locomotion', {
+    init() {
+      this.snapCooldown = 0;
+      this.teleportAiming = false;
+      this.teleportValidPos = new THREE.Vector3();
+      this.hasTeleportTarget = false;
+      this.raycaster = new THREE.Raycaster();
+      this.raycaster.far = 16;
+    },
+    tick(time, dt) {
+      const sceneEl = this.el.sceneEl;
+      if (!sceneEl.is('vr-mode') || !SimEngine.active) return;
+      const d = Math.min(dt / 1000, 0.05);
+      if (this.snapCooldown > 0) this.snapCooldown -= d;
+      // Update VR wrist HUD periodically
+      VRMenuSystem.updateWristHud();
+    }
+  });
+
+  AFRAME.registerComponent('vr-controller-handler', {
+    schema: { hand: { type: 'string', default: 'right' } },
+    init() {
+      this.axisX = 0; this.axisY = 0;
+      this.snapReady = true;
+      this.el.addEventListener('thumbstickmoved', (evt) => {
+        this.axisX = evt.detail.x;
+        this.axisY = evt.detail.y;
+        const rig = document.getElementById('player-rig');
+        const marker = document.getElementById('teleport-marker');
+        if (!rig || !SimEngine.active) return;
+
+        if (this.data.hand === 'left') {
+          if (profile.settings.vrLocomotion === 'teleport') {
+            if (this.axisY < -0.55) {
+              // Project forward ray from left hand to floor y=0
+              const origin = new THREE.Vector3();
+              const dir = new THREE.Vector3(0, -0.35, -1).normalize();
+              this.el.object3D.getWorldPosition(origin);
+              dir.applyQuaternion(this.el.object3D.getWorldQuaternion(new THREE.Quaternion()));
+              if (dir.y < -0.05) {
+                const t = -origin.y / dir.y;
+                if (t > 0.4 && t < 14) {
+                  const tx = origin.x + dir.x * t;
+                  const tz = origin.z + dir.z * t;
+                  const pos = new THREE.Vector3(tx, 0, tz);
+                  clampPlayerPosition(pos);
+                  this.pendingTeleport = pos;
+                  marker.setAttribute('position', `${pos.x} 0.03 ${pos.z}`);
+                  marker.setAttribute('visible', true);
+                  return;
+                }
+              }
+            } else if (this.pendingTeleport && Math.abs(this.axisY) < 0.25) {
+              rig.object3D.position.x = this.pendingTeleport.x;
+              rig.object3D.position.z = this.pendingTeleport.z;
+              this.pendingTeleport = null;
+              marker.setAttribute('visible', false);
+              SoundFX.chime();
+            }
+          }
+        } else {
+          // Right hand snap turn
+          if (profile.settings.vrTurnMode === 'snap') {
+            if (Math.abs(this.axisX) > 0.65 && this.snapReady) {
+              const angle = (profile.settings.vrSnapAngle * Math.PI / 180) * (this.axisX > 0 ? -1 : 1);
+              rig.object3D.rotation.y += angle;
+              this.snapReady = false;
+            } else if (Math.abs(this.axisX) < 0.25) {
+              this.snapReady = true;
+            }
+          }
+        }
+      });
+
+      this.el.addEventListener('triggerdown', () => {
+        if (!SimEngine.active) return;
+        const ray = this.el.components.raycaster;
+        if (ray && ray.intersectedEls && ray.intersectedEls.length > 0) {
+          const target = ray.intersectedEls[0];
+          target.emit('vr-select', { hand: this.data.hand }, false);
+        } else if (this.data.hand === 'right' && InteractionState.equippedItem) {
+          useEquippedTool();
+        }
+      });
+
+      this.el.addEventListener('gripdown', () => {
+        if (this.data.hand === 'right') useEquippedTool();
+        else toggleCrouch();
+      });
+
+      this.el.addEventListener('xbuttondown', () => VRMenuSystem.toggleInVR());
+      this.el.addEventListener('abuttondown', () => toggleCrouch());
+    },
+    tick(time, dt) {
+      if (!this.el.sceneEl.is('vr-mode') || !SimEngine.active) return;
+      const d = Math.min(dt / 1000, 0.05);
+      const rig = document.getElementById('player-rig');
+      if (this.data.hand === 'left' && profile.settings.vrLocomotion === 'smooth') {
+        if (Math.abs(this.axisX) > 0.15 || Math.abs(this.axisY) > 0.15) {
+          const headCam = document.getElementById('player-camera').object3D;
+          const q = new THREE.Quaternion();
+          headCam.getWorldQuaternion(q);
+          const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q); fwd.y = 0; fwd.normalize();
+          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q); right.y = 0; right.normalize();
+          const speed = 3.2;
+          rig.object3D.position.addScaledVector(fwd, -this.axisY * speed * d);
+          rig.object3D.position.addScaledVector(right, this.axisX * speed * d);
+          clampPlayerPosition(rig.object3D.position);
+        }
+      }
+      if (this.data.hand === 'right' && profile.settings.vrTurnMode === 'smooth') {
+        if (Math.abs(this.axisX) > 0.2) {
+          const spd = (profile.settings.vrTurnSpeed * Math.PI / 180);
+          rig.object3D.rotation.y -= this.axisX * spd * d;
+        }
+      }
+    }
+  });
+
+  /* Unified Interactable Component */
+  AFRAME.registerComponent('interactable', {
+    schema: { label: { type: 'string', default: 'Object' } },
+    init() {
+      this.el.classList.add('interactable', 'vr-clickable');
+      this.el.setAttribute('data-label', this.data.label);
+      this.baseScale = this.el.object3D.scale.clone();
+
+      this.onHoverStart = () => {
+        this.el.object3D.scale.copy(this.baseScale).multiplyScalar(1.06);
+      };
+      this.onHoverEnd = () => {
+        this.el.object3D.scale.copy(this.baseScale);
+      };
+      this.onActivate = () => {
+        if (this._handler) this._handler(this.el);
+      };
+
+      this.el.addEventListener('hover-start', this.onHoverStart);
+      this.el.addEventListener('hover-end', this.onHoverEnd);
+      this.el.addEventListener('raycaster-intersected', this.onHoverStart);
+      this.el.addEventListener('raycaster-intersected-cleared', this.onHoverEnd);
+      this.el.addEventListener('vr-select', this.onActivate);
+      this.el.addEventListener('click', this.onActivate);
+    }
+  });
+
+  /* Lightweight Quest 3S-friendly Flame & Smoke FX */
+  AFRAME.registerComponent('fire-fx', {
+    schema: { intensity: { type: 'number', default: 1.0 }, active: { type: 'boolean', default: true } },
+    init() {
+      this.cones = [];
+      const colors = ['#ef4444', '#f97316', '#facc15'];
+      for (let i = 0; i < 4; i++) {
+        const cone = document.createElement('a-cone');
+        const r = 0.22 - i * 0.03;
+        const h = 0.65 + (i % 2) * 0.25;
+        cone.setAttribute('radius-bottom', r);
+        cone.setAttribute('radius-top', 0.02);
+        cone.setAttribute('height', h);
+        cone.setAttribute('color', colors[i % colors.length]);
+        cone.setAttribute('material', 'shader: flat; opacity: 0.88; transparent: true');
+        cone.setAttribute('position', `${(i - 1.5) * 0.08} ${h / 2} ${((i % 2) - 0.5) * 0.08}`);
+        this.el.appendChild(cone);
+        this.cones.push({ el: cone, phase: i * 1.4, baseH: h });
+      }
+      this.t = 0;
+    },
+    tick(time, dt) {
+      if (!this.data.active) { this.el.object3D.visible = false; return; }
+      this.el.object3D.visible = true;
+      this.t += dt * 0.008;
+      const sc = this.data.intensity;
+      this.cones.forEach((c, i) => {
+        const flicker = 0.82 + Math.sin(this.t * (1.8 + i * 0.3) + c.phase) * 0.22;
+        c.el.object3D.scale.set(sc, sc * flicker, sc);
+        c.el.object3D.rotation.y += 0.04;
+      });
+    }
+  });
+
+  AFRAME.registerComponent('smoke-fx', {
+    schema: { density: { type: 'number', default: 1.0 }, active: { type: 'boolean', default: true } },
+    init() {
+      this.puffs = [];
+      for (let i = 0; i < 6; i++) {
+        const s = document.createElement('a-sphere');
+        s.setAttribute('radius', 0.26 + (i % 3) * 0.08);
+        s.setAttribute('segments-width', 8);
+        s.setAttribute('segments-height', 6);
+        s.setAttribute('color', '#475569');
+        s.setAttribute('material', 'shader: flat; transparent: true; opacity: 0.42');
+        this.el.appendChild(s);
+        this.puffs.push({ el: s, off: i / 6 });
+      }
+      this.t = 0;
+    },
+    tick(time, dt) {
+      if (!this.data.active) { this.el.object3D.visible = false; return; }
+      this.el.object3D.visible = true;
+      this.t += dt * 0.00045;
+      const d = this.data.density;
+      this.puffs.forEach((p, i) => {
+        const cycle = (this.t + p.off) % 1;
+        const y = 0.3 + cycle * 2.5;
+        const spread = 0.15 + cycle * 0.45 * d;
+        const x = Math.sin(cycle * 6 + i) * spread;
+        const z = Math.cos(cycle * 5 + i) * spread;
+        p.el.object3D.position.set(x, y, z);
+        const s = (0.6 + cycle * 1.4) * d;
+        p.el.object3D.scale.set(s, s, s);
+      });
+    }
+  });
+
+  AFRAME.registerComponent('beacon-fx', {
+    schema: { active: { type: 'boolean', default: false }, color: { type: 'string', default: '#ef4444' } },
+    init() {
+      this.t = 0;
+      this.bulb = document.createElement('a-sphere');
+      this.bulb.setAttribute('radius', 0.12);
+      this.bulb.setAttribute('color', this.data.color);
+      this.bulb.setAttribute('material', 'shader: flat');
+      this.el.appendChild(this.bulb);
+    },
+    tick(time, dt) {
+      this.t += dt * 0.008;
+      if (!this.data.active) {
+        this.bulb.setAttribute('color', '#334155');
+        return;
+      }
+      const on = Math.sin(this.t * 2.2) > 0;
+      this.bulb.setAttribute('color', on ? this.data.color : '#7f1d1d');
+    }
+  });
+
+  /* ============================================================================
+   * 4. REUSABLE 3D WORLD BUILDER & VR WORLD-SPACE MENU
+   * ========================================================================== */
+  const WorldBuilder = {
+    root() { return document.getElementById('world-root'); },
+    clear() {
+      const r = this.root();
+      while (r.firstChild) r.removeChild(r.firstChild);
+      InteractionState.colliders = [];
+      InteractionState.hoveredEl = null;
+      InteractionState.inspectEl = null;
+    },
+    add(tag, attrs = {}, parent = null) {
+      const el = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      (parent || this.root()).appendChild(el);
+      return el;
+    },
+    bindInteract(el, label, handler) {
+      el.setAttribute('interactable', `label: ${label}`);
+      el.setAttribute('data-label', label);
+      setTimeout(() => {
+        if (el.components.interactable) el.components.interactable._handler = handler;
+      }, 0);
+      el._onInteract = handler;
+      return el;
+    },
+    buildFloor(w, d, texKey = 'tile', y = 0) {
+      const t = TextureCache[texKey];
+      return this.add('a-plane', {
+        position: `0 ${y} 0`, rotation: '-90 0 0', width: w, height: d,
+        material: t ? `src: ${t.src}; repeat: ${t.repeat}; roughness: 0.9` : 'color: #334155'
+      });
+    },
+    buildWall(x, y, z, w, h, d, color = '#94a3b8', collide = true) {
+      const wall = this.add('a-box', {
+        position: `${x} ${y} ${z}`, width: w, height: h, depth: d,
+        color, material: 'roughness: 0.85'
+      });
+      if (collide) {
+        InteractionState.colliders.push({
+          minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, active: true
+        });
+      }
+      return wall;
+    },
+    buildDoor(x, z, rotY = 0, label = 'Door', isExit = false, blocked = false, onUse = null) {
+      const pivot = this.add('a-entity', { position: `${x} 0 ${z}`, rotation: `0 ${rotY} 0` });
+      const color = isExit ? '#16a34a' : '#78350f';
+      const panel = this.add('a-box', {
+        position: '0.5 1.15 0', width: 1.0, height: 2.3, depth: 0.08, color
+      }, pivot);
+      this.add('a-sphere', { position: '0.88 1.05 0.06', radius: 0.045, color: '#fbbf24' }, pivot);
+
+      if (isExit && TextureCache.exit_sign) {
+        this.add('a-plane', {
+          position: '0.5 2.55 0.08', width: 0.72, height: 0.34,
+          material: `src: ${TextureCache.exit_sign.src}; shader: flat`
+        }, pivot);
+      }
+      if (blocked) {
+        this.add('a-box', { position: '0.5 0.65 0.35', width: 0.95, height: 1.2, depth: 0.45, color: '#b45309' }, pivot);
+        this.add('a-plane', {
+          position: '0.5 1.35 0.36', width: 0.85, height: 0.25,
+          material: `src: ${TextureCache.hazard_stripe.src}; shader: flat`
+        }, pivot);
+      }
+
+      const collider = { minX: x - 0.55, maxX: x + 0.55, minZ: z - 0.55, maxZ: z + 0.55, active: true };
+      InteractionState.colliders.push(collider);
+      let opened = false;
+      this.bindInteract(panel, blocked ? `${label} (BLOCKED)` : `${label} (Open/Close)`, () => {
+        if (blocked) {
+          SoundFX.bad();
+          SimEngine.recordDecision(false, 'Blocked exit encountered! Never force through blocked hazards — find an alternate clear exit.', -5);
+          return;
+        }
+        opened = !opened;
+        pivot.setAttribute('rotation', `0 ${rotY + (opened ? 82 : 0)} 0`);
+        collider.active = !opened;
+        SoundFX.door();
+        if (onUse) onUse(opened);
+      });
+      return { pivot, panel, isOpen: () => opened };
+    },
+    buildAlarmPull(x, y, z, rotY = 0, onPull) {
+      const grp = this.add('a-entity', { position: `${x} ${y} ${z}`, rotation: `0 ${rotY} 0` });
+      const box = this.add('a-box', { width: 0.24, height: 0.32, depth: 0.1, color: '#dc2626' }, grp);
+      this.add('a-box', { position: '0 -0.04 0.06', width: 0.12, height: 0.12, depth: 0.04, color: '#f8fafc' }, grp);
+      this.add('a-text', { value: 'FIRE\nALARM', position: '0 0.08 0.055', align: 'center', width: 0.7, color: '#fff' }, grp);
+      const beacon = this.add('a-entity', { position: '0 0.28 0.04', 'beacon-fx': 'active: false; color: #ef4444' }, grp);
+      this.bindInteract(box, 'Pull Fire Alarm', () => {
+        beacon.setAttribute('beacon-fx', 'active: true');
+        onPull();
+      });
+      return { grp, beacon };
+    },
+    buildSmokeDetector(x, y, z, active = true) {
+      const d = this.add('a-entity', { position: `${x} ${y} ${z}` });
+      this.add('a-cylinder', { radius: 0.14, height: 0.05, color: '#f1f5f9' }, d);
+      this.add('a-entity', { position: '0 -0.04 0', scale: '0.35 0.35 0.35', 'beacon-fx': `active: ${active}; color: #22c55e` }, d);
+      return d;
+    },
+    buildExtinguisherProp(x, y, z, typeKey, onPick) {
+      const meta = {
+        water: { color: '#dc2626', band: '#ef4444', name: 'Water Extinguisher (Class A)' },
+        foam: { color: '#dc2626', band: '#fef08a', name: 'Foam Extinguisher (Class A/B)' },
+        co2: { color: '#dc2626', band: '#111827', name: 'CO2 Extinguisher (Electrical/Class B)' },
+        powder: { color: '#dc2626', band: '#3b82f6', name: 'ABC Dry Powder Extinguisher' },
+        wet_chem: { color: '#dc2626', band: '#eab308', name: 'Wet Chemical Extinguisher (Class F/K Grease)' }
+      }[typeKey] || { color: '#dc2626', band: '#3b82f6', name: 'Fire Extinguisher' };
+
+      const grp = this.add('a-entity', { position: `${x} ${y} ${z}` });
+      const body = this.add('a-cylinder', { radius: 0.1, height: 0.48, position: '0 0.24 0', color: meta.color }, grp);
+      this.add('a-cylinder', { radius: 0.103, height: 0.1, position: '0 0.34 0', color: meta.band }, grp);
+      this.add('a-cylinder', { radius: 0.03, height: 0.09, position: '0 0.52 0', color: '#1e293b' }, grp);
+      this.add('a-box', { position: '0.1 0.48 0', width: 0.14, height: 0.03, depth: 0.03, color: '#94a3b8' }, grp);
+      this.add('a-text', { value: typeKey.toUpperCase(), position: '0 0.65 0', align: 'center', width: 1.3, color: '#fff' }, grp);
+      this.bindInteract(body, `Pick up ${meta.name}`, () => onPick(typeKey, meta.name, grp));
+      return grp;
+    },
+    buildAssemblyPoint(x, z, onReach) {
+      const grp = this.add('a-entity', { position: `${x} 0 ${z}` });
+      this.add('a-ring', { 'radius-inner': 1.3, 'radius-outer': 1.65, rotation: '-90 0 0', position: '0 0.03 0', color: '#22c55e', material: 'shader: flat' }, grp);
+      this.add('a-cylinder', { radius: 0.05, height: 2.3, position: '0 1.15 0', color: '#cbd5e1' }, grp);
+      const sign = this.add('a-box', {
+        position: '0 2.35 0', width: 1.1, height: 1.1, depth: 0.08,
+        material: `src: ${TextureCache.assembly_sign.src}; shader: flat`
+      }, grp);
+      this.bindInteract(sign, 'Reach Assembly Point (Complete Evacuation)', onReach);
+      return grp;
+    },
+    buildNPC(x, z, color = '#38bdf8', label = 'Occupant', onInteract) {
+      const npc = this.add('a-entity', { position: `${x} 0 ${z}` });
+      const torso = this.add('a-cylinder', { radius: 0.22, height: 1.0, position: '0 0.85 0', color }, npc);
+      this.add('a-sphere', { radius: 0.18, position: '0 1.55 0', color: '#fed7aa' }, npc);
+      this.add('a-text', { value: label, position: '0 1.95 0', align: 'center', width: 2.0, color: '#fef08a' }, npc);
+      this.bindInteract(torso, `Alert / Guide ${label}`, () => onInteract(npc));
+      return npc;
+    },
+    buildFireHazard(x, y, z, kind = 'paper', scale = 1.0, onInteract) {
+      const grp = this.add('a-entity', { position: `${x} ${y} ${z}` });
+      this.add('a-entity', { 'fire-fx': `intensity: ${scale}; active: true` }, grp);
+      this.add('a-entity', { position: '0 0.5 0', 'smoke-fx': `density: ${scale}; active: true` }, grp);
+      const hit = this.add('a-box', { position: '0 0.5 0', width: 1.1, height: 1.1, depth: 1.1, material: 'opacity: 0; transparent: true' }, grp);
+      this.bindInteract(hit, `Inspect / Respond to ${kind} fire`, () => onInteract(grp));
+      return grp;
+    }
+  };
+
+  /* World-Space VR Menu System so Meta Quest 3S users have full menu access inside VR */
+  const VRMenuSystem = {
+    visible: false,
+    toggleInVR() {
+      const sceneEl = document.getElementById('sim-scene');
+      if (!sceneEl.is('vr-mode')) { togglePauseMenu(); return; }
+      this.visible = !this.visible;
+      const board = document.getElementById('vr-world-menu');
+      board.setAttribute('visible', this.visible);
+      if (this.visible) {
+        const rig = document.getElementById('player-rig').object3D;
+        const fwd = new THREE.Vector3(0, 0, -2.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rig.rotation.y);
+        board.setAttribute('position', `${rig.position.x + fwd.x} ${rig.position.y + 1.55} ${rig.position.z + fwd.z}`);
+        board.setAttribute('rotation', `0 ${THREE.MathUtils.radToDeg(rig.rotation.y)} 0`);
+        this.renderBoard();
+      }
+    },
+    renderBoard() {
+      const board = document.getElementById('vr-world-menu');
+      while (board.firstChild) board.removeChild(board.firstChild);
+      WorldBuilder.add('a-plane', { width: 2.3, height: 1.45, color: '#0f172a', material: 'shader: flat; opacity: 0.94' }, board);
+      WorldBuilder.add('a-text', {
+        value: 'ACADEMY VR QUICK MENU (Meta Quest 3S)', position: '0 0.58 0.01',
+        align: 'center', width: 2.4, color: '#fbbf24'
+      }, board);
+      const items = [
+        { label: 'L1 Fundamentals', x: -0.68, y: 0.28, fn: () => launchAcademy('level_1') },
+        { label: 'L4 Extinguisher Lab', x: 0.0, y: 0.28, fn: () => launchAcademy('level_4') },
+        { label: 'House Fire Mission', x: 0.68, y: 0.28, fn: () => launchScenario('house_fire', 'beginner') },
+        { label: 'Kitchen Fire', x: -0.68, y: -0.04, fn: () => launchScenario('kitchen_fire', 'beginner') },
+        { label: 'Earthquake Sim', x: 0.0, y: -0.04, fn: () => launchDisaster('earthquake') },
+        { label: 'Equipment Room', x: 0.68, y: -0.04, fn: () => launchEquipmentRoom() },
+        { label: 'Sim Call 911', x: -0.5, y: -0.36, fn: () => SimEngine.simulateEmergencyCall() },
+        { label: 'Close VR Menu', x: 0.5, y: -0.36, fn: () => this.toggleInVR() }
+      ];
+      items.forEach(it => {
+        const btn = WorldBuilder.add('a-box', {
+          position: `${it.x} ${it.y} 0.02`, width: 0.58, height: 0.22, depth: 0.03, color: '#1e293b'
+        }, board);
+        WorldBuilder.add('a-text', { value: it.label, position: '0 0 0.02', align: 'center', width: 1.1, color: '#f8fafc' }, btn);
+        WorldBuilder.bindInteract(btn, it.label, () => { this.visible = false; board.setAttribute('visible', false); it.fn(); });
+      });
+    },
+    updateWristHud() {
+      const wrist = document.getElementById('vr-wrist-panel');
+      const txt = document.getElementById('vr-wrist-text');
+      const sceneEl = document.getElementById('sim-scene');
+      if (!sceneEl.is('vr-mode')) { wrist.setAttribute('visible', false); return; }
+      wrist.setAttribute('visible', true);
+      txt.setAttribute('value',
+        `${SimEngine.title || 'Academy'}\nScore: ${SimEngine.score} | ${InteractionState.crouching ? 'LOW' : 'STAND'}\n${(SimEngine.objectiveText || '').slice(0, 56)}`
+      );
+    }
+  };
+
+  /* ============================================================================
+   * 5. EDUCATIONAL DATASETS: ACADEMY, 14 SCENARIOS, 4 DISASTERS, 13 EQUIPMENT
+   * ========================================================================== */
+  const ACADEMY_LEVELS = [
+    {
+      id: 'level_1', num: 1, title: 'Level 1: Fire Safety Fundamentals',
+      summary: 'Fire Triangle & Tetrahedron, common fire causes, smoke detectors, exits, and spotting unsafe hazards.',
+      lessons: [
+        'Fire Triangle: Heat + Fuel + Oxygen. Fire Tetrahedron adds the uninhibited Chemical Chain Reaction.',
+        'Removing any single element extinguishes or prevents fire (cooling, starving fuel, smothering oxygen, interrupting chain reaction).',
+        'Working smoke detectors cut fire fatalities dramatically — test monthly and never remove batteries.',
+        'Always know two ways out and keep exit pathways and illuminated EXIT signs clear.'
+      ],
+      hazards: [
+        { id: 'h1_candle', name: 'Unattended Candle near Curtains', pos: [-3.5, 0.9, -3.5], fix: 'Extinguish candle & clear flammable drapes (+15 XP)', tip: 'Open flames must never be left unattended near textiles.' },
+        { id: 'h1_smoke', name: 'Disconnected Smoke Detector', pos: [0, 2.7, -1], fix: 'Reconnect & test smoke detector battery (+15 XP)', tip: 'Smoke alarms provide early warning before smoke blocks exits.' },
+        { id: 'h1_outlet', name: 'Overloaded Power Strip', pos: [3.8, 0.4, -3.2], fix: 'Unplug excess high-wattage appliances (+15 XP)', tip: 'Overloaded outlets overheat wiring and ignite nearby materials.' },
+        { id: 'h1_exit', name: 'Boxes Blocking Emergency Exit', pos: [0, 0.6, -5.4], fix: 'Clear evacuation pathway to EXIT door (+15 XP)', tip: 'Blocked exits delay escape during emergencies.' }
+      ],
+      quiz: [
+        { q: 'Which 4 elements form the Fire Tetrahedron?', opts: ['Heat, Fuel, Oxygen, Chemical Chain Reaction', 'Water, Smoke, Heat, Wood', 'Fuel, Wind, Nitrogen, Spark', 'Electricity, Gas, Paper, Ash'], ans: 0, exp: 'The Fire Tetrahedron adds the sustained Chemical Chain Reaction to Heat, Fuel, and Oxygen.' },
+        { q: 'Why are working smoke detectors critical?', opts: ['They extinguish fires automatically', 'They give early warning so occupants can evacuate safely', 'They replace fire exits', 'They stop electrical shorts'], ans: 1, exp: 'Smoke detectors alert occupants early before heat and toxic smoke block escape routes.' }
+      ]
+    },
+    {
+      id: 'level_2', num: 2, title: 'Level 2: Fire Prevention & Hazard Detection',
+      summary: 'Inspect rooms and eliminate 8 realistic fire hazards: overloaded sockets, unattended cooking, faulty wiring, combustibles, and blocked exits.',
+      lessons: [
+        'Never leave cooking unattended; keep towels, paper, and packaging away from stovetops.',
+        'Inspect cords for fraying or pinched insulation under rugs; replace damaged electrical equipment immediately.',
+        'Store flammable liquids and combustibles in cool, ventilated areas away from heaters and sparks.',
+        'Keep corridors, stairwells, and fire doors completely unobstructed at all times.'
+      ],
+      hazards: [
+        { id: 'h2_cooking', name: 'Unattended Pan on Active Stove', pos: [-4.2, 0.95, -4], fix: 'Turn off burner and move handle inward (+12 XP)', tip: 'Unattended cooking is the #1 cause of home fires.' },
+        { id: 'h2_heater', name: 'Paper Stacks Next to Space Heater', pos: [4.0, 0.5, -2.0], fix: 'Maintain 1m (3ft) clearance around heater (+12 XP)', tip: 'Keep combustibles at least 1 meter away from heat sources.' },
+        { id: 'h2_wire', name: 'Frayed Electrical Extension Cord', pos: [-1.5, 0.15, 1.5], fix: 'Tag out & unplug damaged cord (+12 XP)', tip: 'Damaged insulation causes arcing and ignition.' },
+        { id: 'h2_paint', name: 'Improper Solvent Storage by Boiler', pos: [4.2, 0.6, 3.0], fix: 'Relocate flammable liquids to approved cabinet (+12 XP)', tip: 'Flammable vapors can ignite from pilot lights or sparks.' },
+        { id: 'h2_candle', name: 'Lit Candle on Bookshelf', pos: [-4.2, 1.2, 2.5], fix: 'Extinguish unattended candle (+12 XP)', tip: 'Never leave candles burning in unoccupied rooms.' },
+        { id: 'h2_blocked', name: 'Blocked Fire Exit Door', pos: [0, 0.7, -5.5], fix: 'Clear clutter from emergency exit (+12 XP)', tip: 'Emergency exits must remain unlocked and unobstructed.' }
+      ],
+      quiz: [
+        { q: 'How much clearance should combustibles have from a space heater?', opts: ['10 cm', 'At least 1 meter (3 feet)', 'Touching is fine on low heat', 'Only 30 cm'], ans: 1, exp: 'Maintain at least 1 meter (3 feet) clearance between space heaters and anything that can burn.' },
+        { q: 'What should you do upon finding a frayed electrical cord?', opts: ['Wrap it in paper tape', 'Hide it under a carpet', 'Unplug and remove it from service immediately', 'Spray water to cool it'], ans: 2, exp: 'Damaged cords must be unplugged and replaced immediately to prevent electrical fires.' }
+      ]
+    },
+    {
+      id: 'level_3', num: 3, title: 'Level 3: Fire Emergency Response',
+      summary: 'Alarm recognition, raising alarm, simulated 911 call, staying low in smoke, closing doors, avoiding elevators, and assembly points.',
+      lessons: [
+        'At the first sound of an alarm or sign of fire: raise the alarm, evacuate immediately, and call emergency services from safety.',
+        'Stay low below smoke (press C / Crouch) where air is cooler and clearer; test closed doors with back of hand before opening.',
+        'Close doors behind you as you leave to slow smoke and fire spread. NEVER use elevators during a fire.',
+        'Go straight to the designated Assembly Point and NEVER re-enter a burning or evacuated building.'
+      ],
+      hazards: [],
+      quiz: [
+        { q: 'Why should you close doors behind you when evacuating?', opts: ['To lock the fire inside permanently', 'To slow the spread of smoke and flames along corridors', 'Because alarms require closed doors', 'To save electricity'], ans: 1, exp: 'Closed doors act as a barrier that significantly slows smoke and heat spread.' },
+        { q: 'Why must elevators NEVER be used during a fire?', opts: ['They move too slowly', 'Power failure or smoke shafts can trap occupants inside', 'Firefighters reserve them for storage', 'They only go up'], ans: 1, exp: 'Elevators can lose power, open onto fire floors, or fill with deadly smoke.' }
+      ]
+    },
+    {
+      id: 'level_4', num: 4, title: 'Level 4: Fire Extinguisher Training Lab',
+      summary: 'Interactive Fire Safety Lab: Fire classes (A/B/C/D/F-K), extinguisher types, safety labels, escape-route check, and PASS technique.',
+      lessons: [
+        'ONLY attempt to use an extinguisher if: (1) Fire is small & contained, (2) You have the RIGHT extinguisher class, (3) Your escape route is clear behind you, and (4) Alarm has been raised.',
+        'NEVER use water on Electrical (Class C/E) or Cooking Oil/Grease (Class F/K) fires — water conducts electricity and causes violent grease boil-overs!',
+        'PASS Technique: Pull the pin, Aim low at the base of the fire, Squeeze the lever, Sweep side to side.',
+        'If the fire grows, smoke worsens, or the extinguisher empties, evacuate immediately and close the door.'
+      ],
+      hazards: [],
+      quiz: [
+        { q: 'What does PASS stand for?', opts: ['Push, Activate, Spray, Stop', 'Pull, Aim, Squeeze, Sweep', 'Point, Alert, Smother, Step back', 'Prepare, Assess, Shoot, Secure'], ans: 1, exp: 'PASS stands for Pull the pin, Aim at the base, Squeeze the handle, Sweep side to side.' },
+        { q: 'Which should NEVER be used on a cooking oil or electrical fire?', opts: ['Fire blanket (for small pan fire)', 'CO2 extinguisher (for electrical)', 'Water', 'Evacuation'], ans: 2, exp: 'Water conducts electricity and causes explosive steam/oil splatter on grease fires.' }
+      ]
+    },
+    {
+      id: 'level_5', num: 5, title: 'Level 5: Advanced Emergency Management',
+      summary: 'Building evacuation plans, assisting others safely, assembly headcounts, responder briefings, and multi-hazard refusal of unsafe entry.',
+      lessons: [
+        'Always prioritize human life over property. Never perform untrained rescues into heavy smoke or structural collapse.',
+        'Guide people calmly toward safe exits; assist mobility-impaired individuals to designated refuge areas or safe exits without endangering yourself.',
+        'At the Assembly Point, conduct headcounts and report exact location of hazards and any unaccounted persons to arriving firefighters.',
+        'Never re-enter an evacuated structure until fire authorities declare it safe.'
+      ],
+      hazards: [],
+      quiz: [
+        { q: 'If a coworker is unaccounted for after evacuation, what is the safest action?', opts: ['Run back inside through heavy smoke alone', 'Report their last known location immediately to arriving fire responders', 'Take the elevator back up', 'Wait silently without telling anyone'], ans: 1, exp: 'Never re-enter a dangerous building; trained responders with SCBA gear conduct rescues using your accurate location report.' }
+      ]
+    },
+    {
+      id: 'final_assessment', num: 6, title: 'Final Integrated Assessment',
+      summary: 'Comprehensive multi-hazard decision challenge testing prevention, alarm, PASS rules, smoke survival, and responder coordination.',
+      lessons: [
+        'Combine all academy skills: hazard detection, evacuation priority, correct extinguisher selection, and responder communication.'
+      ],
+      hazards: [],
+      quiz: [
+        { q: 'You enter a hallway and see thick black smoke ahead blocking your usual exit. What should you do?', opts: ['Run upright through the smoke quickly', 'Stay low, turn back, use an alternate safe exit, and close doors behind you', 'Take the elevator down', 'Open every window and stay in the hallway'], ans: 1, exp: 'Never enter thick smoke; stay low and take an alternate clear exit route.' },
+        { q: 'A small trash bin fire (Class A paper) is next to a clear exit behind you. What is safe?', opts: ['Use a Water or ABC Powder extinguisher with PASS, keeping your back to the clear exit', 'Throw cooking oil on it', 'Lock the exit door first', 'Ignore it completely'], ans: 0, exp: 'When small, contained, right extinguisher is present, and escape route is behind you, PASS may be used safely.' },
+        { q: 'A large fire is spreading up curtains and smoke fills the ceiling. Should you fight it?', opts: ['Yes, empty three extinguishers first', 'No — raise alarm, evacuate immediately, close doors, call emergency services from outside', 'Wait to see if it stops', 'Spray water on nearby outlets first'], ans: 1, exp: 'Spreading fires require immediate evacuation; human life always outweighs property.' }
+      ]
+    }
+  ];
+
+  const SCENARIO_MISSIONS = [
+    {
+      id: 'house_fire', code: 'A', title: 'Residential House Fire',
+      env: 'home', themeColor: '#f97316',
+      desc: 'Kitchen ignition spreads smoke into the hallway while an electrical appliance overheats and an occupant is in the bedroom.',
+      objectives: ['Recognize smoke alarm', 'Warn bedroom occupant safely', 'Close doors & stay low in smoke', 'Select clear exit & reach Assembly Point'],
+      fireKind: 'grease_spread', firePos: [-4.2, 0.85, -4.0], spreading: true,
+      hasOccupant: true, hasElevator: false, blockedMainExit: true,
+      quiz: [
+        { q: 'In a house fire where smoke fills the hallway, how should you move toward the clear exit?', opts: ['Sprint upright', 'Stay low below the smoke and close doors behind you', 'Hide in a closet', 'Go back for belongings'], ans: 1, exp: 'Cooler, breathable air stays closer to the floor; closing doors slows smoke.' }
+      ]
+    },
+    {
+      id: 'kitchen_fire', code: 'B', title: 'Kitchen Fire Emergency',
+      env: 'kitchen', themeColor: '#ef4444',
+      desc: 'Cooking oil overheats on the stove while paper towels sit dangerously close and a gas valve is nearby.',
+      objectives: ['Identify oil/grease hazard', 'Avoid water on grease fire', 'Use fire blanket/lid OR evacuate if spreading', 'Shut off heat/gas if safe & reach Assembly Point'],
+      fireKind: 'grease', firePos: [-3.5, 0.95, -3.8], spreading: false,
+      hasOccupant: false, hasElevator: false, blockedMainExit: false,
+      quiz: [
+        { q: 'Why is pouring water onto burning cooking oil extremely dangerous?', opts: ['It cools the pan too fast', 'Water sinks, flashes to steam, and blasts burning oil into a fireball', 'It turns off the stove', 'It ruins the floor'], ans: 1, exp: 'Water vaporizes instantly under hot oil, throwing flaming droplets everywhere.' }
+      ]
+    },
+    {
+      id: 'office_fire', code: 'C', title: 'Office Building Fire',
+      env: 'office', themeColor: '#38bdf8',
+      desc: 'Server/printer room catches fire on floor 2. Alarm sounds, elevator beckons, and a colleague needs guidance.',
+      objectives: ['Pull/verify alarm & call emergency sim', 'Avoid the elevator', 'Warn colleague & use stairwell exit', 'Report headcount at Assembly Point'],
+      fireKind: 'electrical', firePos: [3.8, 0.6, -3.5], spreading: true,
+      hasOccupant: true, hasElevator: true, blockedMainExit: false,
+      quiz: [
+        { q: 'What should you tell arriving firefighters at the office Assembly Point?', opts: ['Nothing unless asked', 'Location of the fire/hazards and any missing colleagues', 'Ask to go back for your laptop', 'Give them elevator keys'], ans: 1, exp: 'Accurate status on missing occupants and hazard locations helps responders act fast.' }
+      ]
+    },
+    {
+      id: 'school_drill', code: 'D', title: 'School Fire Drill',
+      env: 'school', themeColor: '#eab308',
+      desc: 'Science lab alarm sounds. Primary corridor exit is blocked by maintenance carts; guide students to playground assembly.',
+      objectives: ['Respond immediately to alarm', 'Check & avoid blocked exit', 'Guide student group out alternate exit', 'Complete playground headcount'],
+      fireKind: 'paper', firePos: [-4.0, 0.9, -2.5], spreading: true,
+      hasOccupant: true, hasElevator: false, blockedMainExit: true,
+      quiz: [
+        { q: 'Why are attendance headcounts essential at a school Assembly Point?', opts: ['For grading', 'To verify every student and staff member escaped safely or alert responders immediately', 'To unlock classrooms', 'To end the school day'], ans: 1, exp: 'Headcounts ensure no one is left inside unaccounted for.' }
+      ]
+    },
+    {
+      id: 'hotel_emergency', code: 'E', title: 'Hotel Emergency',
+      env: 'hotel', themeColor: '#a855f7',
+      desc: 'Nighttime fire alarm activates in hotel wing. Read evacuation map, assist an elderly guest, avoid elevators, and exit via fire stairs.',
+      objectives: ['Inspect floor evacuation map', 'Assist guest safely toward stairwell', 'Avoid hotel elevator', 'Reach outdoor Assembly Point'],
+      fireKind: 'paper', firePos: [4.0, 0.7, -4.0], spreading: true,
+      hasOccupant: true, hasElevator: true, blockedMainExit: false,
+      quiz: [
+        { q: 'Upon checking into a hotel, what is the smartest fire preparedness habit?', opts: ['Check where the nearest fire exit stairs are located from your room', 'Prop open stairwell doors', 'Disable the smoke alarm', 'Leave appliances running'], ans: 0, exp: 'Knowing the number of doors to the nearest exit stair helps you escape even in dark smoke.' }
+      ]
+    },
+    {
+      id: 'industrial_fire', code: 'F', title: 'Industrial Fire Emergency',
+      env: 'industrial', themeColor: '#f59e0b',
+      desc: 'Overheated hydraulic machine near solvent drums triggers site warning beacons. Requires immediate site evacuation and responder briefing.',
+      objectives: ['Identify industrial hazards from safe distance', 'Activate plant alarm', 'Do NOT fight large chemical/machinery fire', 'Evacuate & brief site responders'],
+      fireKind: 'flammable_liquid', firePos: [3.5, 0.7, -3.5], spreading: true,
+      hasOccupant: true, hasElevator: false, blockedMainExit: true,
+      quiz: [
+        { q: 'Why must workers evacuate immediately from an industrial solvent fire?', opts: ['Toxic fumes, rapid spread, and explosion risks require trained hazmat/firefighters', 'Insurance rules', 'Machines are noisy', 'To save water'], ans: 0, exp: 'Industrial fires involving fuels or chemicals escalate explosively and emit toxic smoke.' }
+      ]
+    },
+    {
+      id: 'wildfire_forest', code: 'G', title: 'Wildfire & Forest Emergency',
+      env: 'forest', themeColor: '#22c55e',
+      desc: 'Dry brush fire spreads rapidly with strong wind toward a ranger cabin. Determine wind direction and evacuate safely away from smoke plume.',
+      objectives: ['Assess wind direction & fire spread', 'Do NOT approach wildfire perimeter', 'Follow evacuation warning signage', 'Reach safe upwind evacuation zone'],
+      fireKind: 'wildfire', firePos: [3.0, 0.4, -5.0], spreading: true,
+      hasOccupant: true, hasElevator: false, blockedMainExit: true,
+      quiz: [
+        { q: 'How does wind affect wildfire behavior?', opts: ['It blows fires out', 'Wind supplies oxygen, tilts flames forward, and carries embers to start spot fires', 'It cools the trees', 'It only affects smoke color'], ans: 1, exp: 'Wind dramatically accelerates wildfire spread and throws burning embers ahead of the fire front.' }
+      ]
+    },
+    {
+      id: 'mall_fire', code: 'H', title: 'Shopping Mall Fire',
+      env: 'office', themeColor: '#ec4899',
+      desc: 'Food court electrical display ignites near crowded concourse. Guide shoppers past escalators/elevators to emergency exit.',
+      objectives: ['Raise alarm', 'Avoid elevators & congested central atrium', 'Direct shoppers to green EXIT', 'Reach outdoor assembly'],
+      fireKind: 'electrical', firePos: [-3.8, 0.8, -3.2], spreading: true,
+      hasOccupant: true, hasElevator: true, blockedMainExit: false,
+      quiz: [{ q: 'In a public mall fire, why follow illuminated EXIT signs instead of main entrance only?', opts: ['Main entrances can jam; emergency exits lead directly outside safely', 'EXIT doors are wider', 'Security guards require it', 'For shopping discounts'], ans: 0, exp: 'Designated emergency exits distribute crowds away from the fire.' }]
+    },
+    {
+      id: 'restaurant_fire', code: 'I', title: 'Restaurant Fire',
+      env: 'kitchen', themeColor: '#fb7185',
+      desc: 'Commercial fryer flare-up under exhaust hood. Recognize Wet Chemical (Class K/F) system vs evacuation threshold.',
+      objectives: ['Recognize Class F/K grease fire', 'Pull hood suppression / fire alarm', 'Evacuate diners calmly', 'Reach outdoor assembly point'],
+      fireKind: 'grease', firePos: [-3.5, 0.9, -3.6], spreading: true,
+      hasOccupant: true, hasElevator: false, blockedMainExit: false,
+      quiz: [{ q: 'Which extinguisher class is specifically designed for commercial cooking oil fires?', opts: ['Water (Class A)', 'Wet Chemical (Class F / K)', 'Plain CO2 at close range', 'Garden hose'], ans: 1, exp: 'Wet chemical agents saponify hot cooking oils to cool and seal vapors.' }]
+    },
+    {
+      id: 'lab_emergency', code: 'J', title: 'Laboratory Emergency',
+      env: 'industrial', themeColor: '#06b6d4',
+      desc: 'Solvent bottle breaks near Bunsen burner while chemical fume alarm sounds. Prioritize evacuation and hazmat reporting.',
+      objectives: ['Identify flammable solvent + chemical hazard', 'Activate lab alarm', 'Evacuate without touching unknown spill', 'Brief responders at Assembly Point'],
+      fireKind: 'flammable_liquid', firePos: [-3.2, 0.85, -3.5], spreading: true,
+      hasOccupant: true, hasElevator: false, blockedMainExit: false,
+      quiz: [{ q: 'What should you do if a flammable chemical spill catches fire in a lab?', opts: ['Mix random lab chemicals on it', 'Activate alarm, evacuate immediately, close door, and alert responders', 'Pour water across the lab', 'Open all cabinets'], ans: 1, exp: 'Chemical fires can release toxic gases and react violently with water.' }]
+    },
+    {
+      id: 'warehouse_fire', code: 'K', title: 'Warehouse Fire',
+      env: 'industrial', themeColor: '#f97316',
+      desc: 'High-rack cardboard pallets ignite near forklift charging bay. Smoke banks down quickly; follow floor striping to safe exit.',
+      objectives: ['Sound warehouse alarm', 'Stay low beneath high-bay smoke', 'Avoid blocked loading dock', 'Reach outdoor Assembly Point'],
+      fireKind: 'paper', firePos: [4.2, 0.7, -3.8], spreading: true,
+      hasOccupant: false, hasElevator: false, blockedMainExit: true,
+      quiz: [{ q: 'Why are warehouse fires especially dangerous?', opts: ['High stacked fuel loads cause rapid vertical fire growth and collapse hazards', 'Forklifts are quiet', 'Roofs are too bright', 'Doors are painted green'], ans: 0, exp: 'Tall pallet racks create intense heat, rapid spread, and falling debris hazards.' }]
+    },
+    {
+      id: 'substation_fire', code: 'L', title: 'Electrical Substation Emergency',
+      env: 'industrial', themeColor: '#facc15',
+      desc: 'Transformer bushing arcs and catches fire inside fenced substation yard. High-voltage arc-flash and step-potential danger.',
+      objectives: ['Maintain safe standoff distance', 'NEVER use water or approach energized gear', 'Trigger emergency disconnect alert / call responders', 'Evacuate to upwind Assembly Point'],
+      fireKind: 'electrical', firePos: [3.2, 0.9, -4.0], spreading: true,
+      hasOccupant: false, hasElevator: false, blockedMainExit: false,
+      quiz: [{ q: 'Why must untrained persons stay well back from substation electrical fires?', opts: ['High-voltage arcing, toxic transformer smoke, and energized ground hazards can be fatal', 'Noise annoyance', 'Grass is wet', 'Cameras are watching'], ans: 0, exp: 'High-voltage equipment can arc across air gaps and energize nearby ground/fences.' }]
+    },
+    {
+      id: 'vehicle_fire', code: 'M', title: 'Vehicle Fire Awareness',
+      env: 'forest', themeColor: '#ef4444',
+      desc: 'Parked vehicle engine bay emits thick smoke and flames along roadway shoulder. Teach safe passenger evacuation and standoff.',
+      objectives: ['Get all occupants out & well away (>30m)', 'Do NOT open a hot hood directly', 'Call emergency services (sim)', 'Move upwind to safe zone'],
+      fireKind: 'flammable_liquid', firePos: [-2.5, 0.7, -3.5], spreading: true,
+      hasOccupant: true, hasElevator: false, blockedMainExit: false,
+      quiz: [{ q: 'Why should you avoid prying open a vehicle hood when an engine fire is burning?', opts: ['Sudden rush of oxygen can cause a dangerous flare-up right in your face', 'It scratches paint', 'It voids warranty', 'It turns off headlights'], ans: 0, exp: 'Opening the hood feeds fresh oxygen to a superheated fire and exposes you to flames.' }]
+    },
+    {
+      id: 'smoke_evac', code: 'N', title: 'Smoke Evacuation Challenge',
+      env: 'office', themeColor: '#64748b',
+      desc: 'Dense smoke fills upper half of multi-corridor floor. Practice staying low, checking doors, closing barriers, and navigating exit signage.',
+      objectives: ['Engage Stay Low / Crouch stance (C)', 'Close open doors to contain smoke', 'Identify blocked route & take alternate exit', 'Reach Assembly Point safely'],
+      fireKind: 'paper', firePos: [0, 0.7, -3.5], spreading: true,
+      hasOccupant: true, hasElevator: true, blockedMainExit: true,
+      quiz: [{ q: 'Where is air cleanest and coolest in a smoke-filled room?', opts: ['Near the ceiling', 'At eye level', 'Close to the floor', 'Inside an elevator'], ans: 2, exp: 'Hot smoke and toxic gases rise; cooler, cleaner air remains near the floor.' }]
+    }
+  ];
+
+  const DISASTER_MODULES = [
+    {
+      id: 'earthquake', title: 'Earthquake Management', icon: '🌋', color: '#f59e0b',
+      desc: 'Drop, Cover, and Hold On during shaking; avoid glass/tall shelves; evacuate only after shaking stops to open safe zone.',
+      steps: ['Take cover under sturdy desk (Drop, Cover, Hold On)', 'Identify unstable heavy shelving hazard', 'Wait until shaking stops, then evacuate', 'Reach open outdoor safe area away from buildings'],
+      quiz: [
+        { q: 'What is the correct immediate action during active earthquake shaking indoors?', opts: ['Run outside past falling glass', 'Drop, Cover under sturdy furniture, and Hold On', 'Stand in an elevator', 'Stand next to large windows'], ans: 1, exp: 'Drop, Cover, and Hold On protects you from falling debris and shattering glass.' },
+        { q: 'After shaking stops, where should the safe assembly area be?', opts: ['Directly under brick facades', 'In an open area clear of buildings, trees, and power lines', 'Inside the basement', 'On the roof'], ans: 1, exp: 'Open areas minimize risk from aftershocks and falling debris.' }
+      ]
+    },
+    {
+      id: 'flood', title: 'Flood Management', icon: '🌊', color: '#3b82f6',
+      desc: 'Respond to flood warnings, pack emergency kit, avoid flooded roads/moving water, and relocate to designated higher ground.',
+      steps: ['Acknowledge flood warning & turn off main power if instructed safely', 'Assemble emergency supply kit (water, flashlight, first aid)', 'Avoid walking/driving through flooded roadway', 'Reach elevated safe shelter zone'],
+      quiz: [
+        { q: 'Why should you NEVER walk or drive across moving floodwater?', opts: ['Even 15-30 cm of moving water can sweep away a person or vehicle, and depth/hazards are hidden', 'It is cold', 'It slows traffic', 'Shoes get muddy'], ans: 0, exp: 'Turn Around, Don\'t Drown: shallow fast-moving water carries immense force and hides washed-out roads.' }
+      ]
+    },
+    {
+      id: 'cyclone', title: 'Cyclone & Severe Weather', icon: '🌀', color: '#8b5cf6',
+      desc: 'Interpret storm alerts, secure loose outdoor objects, prepare emergency kit, and shelter in an interior reinforced room.',
+      steps: ['Check severe weather alert radio', 'Secure loose outdoor furniture/items', 'Collect emergency kit & flashlight', 'Enter designated interior shelter away from windows'],
+      quiz: [
+        { q: 'Where is the safest indoor place during a severe cyclone or tornado warning?', opts: ['Next to large glass windows to watch', 'An interior room/hallway on the lowest floor away from windows', 'Outside under tall trees', 'In a parked car under a sign'], ans: 1, exp: 'Interior windowless rooms protect against flying debris and shattered glass.' }
+      ]
+    },
+    {
+      id: 'chemical', title: 'Chemical Hazard Awareness', icon: '☣️', color: '#10b981',
+      desc: 'Read NFPA/hazmat labels, never touch unknown leaking drums, evacuate upwind, and report placard details to trained responders.',
+      steps: ['Inspect NFPA/hazmat placard from safe distance', 'Do NOT touch unknown leaking substance', 'Evacuate upwind to safe zone', 'Report chemical warning numbers to responders'],
+      quiz: [
+        { q: 'When escaping an outdoor chemical gas/vapor leak, which direction should you move?', opts: ['Downwind into the cloud', 'Upwind and crosswind away from the source', 'Closer to read small text on the leaking drum', 'Into a low pit'], ans: 1, exp: 'Moving upwind keeps toxic plumes blowing away from you.' }
+      ]
+    }
+  ];
+
+  const EQUIPMENT_ITEMS = [
+    {
+      id: 'eq_extinguisher', name: 'Multi-Class Fire Extinguishers', category: 'Suppression',
+      purpose: 'Portable pressurized units for extinguishing small, incipient-stage fires when an escape route is clear.',
+      whenUsed: 'Small contained fire ONLY, matching correct class (A: Water/Foam, B: Foam/CO2/Powder, C/Electrical: CO2/Powder, F/K Grease: Wet Chemical).',
+      limitations: 'Short discharge time (8-25 sec). Ineffective on large/spreading fires. Water must NEVER be used on electrical or grease fires.',
+      quiz: { q: 'When is it safe to use a fire extinguisher?', opts: ['On any fire regardless of size', 'Only when the fire is small, contained, right type is available, and escape route is clear', 'Even if smoke fills the room', 'Water on oil fires'], ans: 1, exp: 'Personal safety and a clear exit behind you always come first.' }
+    },
+    {
+      id: 'eq_alarm', name: 'Fire Alarm Pull Station', category: 'Alerting',
+      purpose: 'Manual initiating device that activates building-wide audible/visual fire alarms to warn occupants.',
+      whenUsed: 'Immediately upon discovering smoke, fire, or an emergency requiring building evacuation.',
+      limitations: 'Does not extinguish fires or replace calling local emergency services directly.',
+      quiz: { q: 'What does pulling a fire alarm station do?', opts: ['Sprays foam everywhere', 'Alerts building occupants to evacuate immediately', 'Unlocks elevators for use', 'Turns off gravity'], ans: 1, exp: 'Manual pull stations warn everyone in the building immediately.' }
+    },
+    {
+      id: 'eq_detector', name: 'Smoke Detector', category: 'Detection',
+      purpose: 'Early-warning sensor that detects smoke particles and emits loud piercing beeps.',
+      whenUsed: 'Installed continuously on ceilings/high walls in sleeping areas, hallways, and living spaces.',
+      limitations: 'Requires working batteries and monthly testing; does not suppress fires.',
+      quiz: { q: 'How often should smoke detector test buttons be checked?', opts: ['Once every 10 years', 'Monthly', 'Only after a fire', 'Never'], ans: 1, exp: 'Monthly testing ensures batteries and sensors function properly.' }
+    },
+    {
+      id: 'eq_flashlight', name: 'Emergency Flashlight', category: 'Visibility',
+      purpose: 'Reliable illumination during power outages, night evacuations, and low-visibility emergencies.',
+      whenUsed: 'During blackouts, severe storms, earthquakes, or evacuations when power fails.',
+      limitations: 'Cannot penetrate thick dense black smoke well; never use open flames (candles) as emergency light after earthquakes/gas leaks.',
+      quiz: { q: 'Why is an LED flashlight safer than candles during a power outage?', opts: ['No open flame ignition risk, especially near gas leaks', 'Candles are too bright', 'Flashlights work underwater only', 'No batteries needed'], ans: 0, exp: 'Open flames can ignite gas leaks or nearby combustibles.' }
+    },
+    {
+      id: 'eq_blanket', name: 'Fire Blanket', category: 'Suppression',
+      purpose: 'Fire-resistant woven fiberglass sheet designed to smother small pan fires or wrap around burning clothing.',
+      whenUsed: 'Small contained stovetop/pan fires (turn off heat first if safe) or clothing fires (Stop, Drop, Roll).',
+      limitations: 'Single-use; unsafe for large fires or fires spreading beyond a small container.',
+      quiz: { q: 'How does a fire blanket extinguish a small pan fire?', opts: ['Adds water', 'Cuts off oxygen supply by smothering the flames', 'Cools with CO2 gas', 'Blows air on it'], ans: 1, exp: 'Smothering removes the oxygen leg of the Fire Triangle.' }
+    },
+    {
+      id: 'eq_coat', name: 'Firefighter Protective Clothing (Turnout Gear)', category: 'PPE',
+      purpose: 'Multi-layered thermal and flame-resistant coat & trousers worn by trained firefighters.',
+      whenUsed: 'Used exclusively by certified firefighters during structural and emergency response operations.',
+      limitations: 'Simulator inspection does NOT qualify users to wear or enter fires; heat stress and steam burns remain fatal hazards without full training.',
+      quiz: { q: 'Does inspecting turnout gear in a simulator qualify someone to enter a fire?', opts: ['Yes', 'No — only certified, trained firefighters with full gear and protocols may enter', 'Only in kitchens', 'Only with a flashlight'], ans: 1, exp: 'Firefighting PPE requires certified training and team protocols.' }
+    },
+    {
+      id: 'eq_helmet', name: 'Firefighter Helmet', category: 'PPE',
+      purpose: 'Impact- and heat-resistant helmet with face shield protecting head and neck from falling debris and radiant heat.',
+      whenUsed: 'Worn by trained responders in structural, rescue, and disaster zones.',
+      limitations: 'Protects the head only; does not protect lungs from toxic smoke or replace evacuation.',
+      quiz: { q: 'What primary hazards does a firefighter helmet protect against?', opts: ['Toxic gas inhalation', 'Falling debris, impacts, and radiant heat on the head/neck', 'High-voltage electrocution alone', 'Deep floodwater'], ans: 1, exp: 'Helmets shield against impact and thermal radiation to the head.' }
+    },
+    {
+      id: 'eq_boots', name: 'Safety Boots', category: 'PPE',
+      purpose: 'Steel/composite toe, puncture-resistant sole, heat- and slip-resistant footwear.',
+      whenUsed: 'Responder operations and industrial/disaster debris zones.',
+      limitations: 'Does not protect against deep moving floodwater or high-voltage step potential alone.',
+      quiz: { q: 'What key features protect feet in disaster debris?', opts: ['Soft cloth soles', 'Puncture-resistant midsoles, reinforced toe caps, and slip/heat resistance', 'Open sandals', 'Heels'], ans: 1, exp: 'Reinforced soles and toe caps prevent nail punctures and crush injuries.' }
+    },
+    {
+      id: 'eq_gloves', name: 'Protective Gloves', category: 'PPE',
+      purpose: 'Thermal, cut-, and abrasion-resistant hand protection for emergency operations.',
+      whenUsed: 'Handling hot/sharp hazards during trained response or cleanup after disasters.',
+      limitations: 'Ordinary work gloves are NOT rated for high-voltage electrical work or corrosive chemicals.',
+      quiz: { q: 'Are standard firefighting gloves safe for handling unknown corrosive chemicals or high voltage?', opts: ['Yes, always', 'No — specialized chemical or insulated gloves are required', 'Only when wet', 'Only indoors'], ans: 1, exp: 'Different hazards require specifically rated PPE.' }
+    },
+    {
+      id: 'eq_scba', name: 'Emergency Breathing Equipment (SCBA)', category: 'Respiratory',
+      purpose: 'Self-Contained Breathing Apparatus supplying clean breathable air in toxic/oxygen-deficient atmospheres.',
+      whenUsed: 'By certified firefighters/hazmat technicians inside smoke-filled or toxic environments.',
+      limitations: 'Requires medical clearance, fit-testing, and certified training; air cylinder supply is strictly limited.',
+      quiz: { q: 'Why do firefighters need SCBA in smoke instead of a cloth mask?', opts: ['Smoke contains deadly carbon monoxide, toxic gases, and lacks oxygen', 'Cloth masks are too warm', 'SCBA looks cool', 'To speak louder'], ans: 0, exp: 'Cloth masks do not filter toxic fire gases or supply oxygen.' }
+    },
+    {
+      id: 'eq_firstaid', name: 'First-Aid Kit', category: 'Medical',
+      purpose: 'Sterile dressings, bandages, burn gel/cool dressings, gloves, and emergency supplies for minor injuries while awaiting medical care.',
+      whenUsed: 'After reaching a safe location away from fire/structural hazards.',
+      limitations: 'Does not replace emergency medical services (EMS) for burns, smoke inhalation, or serious trauma.',
+      quiz: { q: 'When should basic first aid be administered during an active fire?', opts: ['Inside the burning room', 'Only AFTER reaching a safe location away from fire and smoke', 'Inside an elevator', 'Before evacuating'], ans: 1, exp: 'Move to safety first before treating injuries.' }
+    },
+    {
+      id: 'eq_signage', name: 'Emergency Exit & Hazard Signage', category: 'Guidance',
+      purpose: 'Photoluminescent/illuminated green EXIT signs and standardized hazard/assembly symbols guiding occupants regardless of language.',
+      whenUsed: 'Continuous passive guidance during normal occupancy and power-failure evacuations.',
+      limitations: 'Signage must never be covered, blocked, or obscured by decorations or storage.',
+      quiz: { q: 'Why do emergency signs use standardized shapes and symbols in addition to color?', opts: ['To assist everyone including people with color-vision deficiency and language barriers', 'Because paint is cheap', 'For decoration', 'Only for schools'], ans: 0, exp: 'Shape + text + color ensures universal clarity.' }
+    },
+    {
+      id: 'eq_rescue', name: 'Rescue Equipment (Throw Rope & Tool Awareness)', category: 'Rescue',
+      purpose: 'Water/shore rescue throw bags and forcible-entry tools used by trained emergency teams.',
+      whenUsed: 'Shore-based reach/throw rescues or trained technical rescue operations.',
+      limitations: 'Untrained individuals must NEVER enter swift water or burning buildings to attempt rescues; call trained responders.',
+      quiz: { q: 'What is the safest rule for untrained bystanders seeing someone in a burning building or swift flood?', opts: ['Jump in immediately', 'Call emergency services immediately and assist from a safe location without entering the hazard', 'Enter alone without gear', 'Ignore the emergency'], ans: 1, exp: 'Untrained entry often creates a second victim; alert professionals and use safe reach/throw methods only if zero risk.' }
+    }
+  ];
+
+  /* ============================================================================
+   * 6. SIMULATION ENGINE, DECISION SYSTEM, SCORING & 3D LEVEL GENERATORS
+   * ========================================================================== */
+  const SimEngine = {
+    active: false,
+    paused: false,
+    mode: 'hub', // 'academy' | 'scenario' | 'disaster' | 'lab' | 'equipment' | 'free' | 'hub'
+    currentId: null,
+    title: 'Academy Hub',
+    difficulty: 'beginner',
+    score: 100,
+    xpEarned: 0,
+    startTime: 0,
+    elapsedSec: 0,
+    timerHandle: null,
+    objectiveText: '',
+    alarmRaised: false,
+    called911: false,
+    evacuated: false,
+    fireActive: false,
+    smokeLevel: 0,
+    decisions: [], // { good, msg, delta, time }
+    hazardsFound: 0,
+    hazardsTotal: 0,
+    completedSteps: new Set(),
+    passState: { pulled: false, aimed: false, squeezed: false, swept: false, checkedExit: false },
+    quizQueue: [],
+    onMissionComplete: null,
+
+    resetSession(mode, id, title, difficulty = 'beginner') {
+      SoundFX.stopAlarm();
+      this.active = true;
+      this.paused = false;
+      this.mode = mode;
+      this.currentId = id;
+      this.title = title;
+      this.difficulty = difficulty;
+      this.score = 100;
+      this.xpEarned = 0;
+      this.startTime = Date.now();
+      this.elapsedSec = 0;
+      this.alarmRaised = false;
+      this.called911 = false;
+      this.evacuated = false;
+      this.fireActive = false;
+      this.smokeLevel = 0;
+      this.decisions = [];
+      this.hazardsFound = 0;
+      this.hazardsTotal = 0;
+      this.completedSteps = new Set();
+      this.passState = { pulled: false, aimed: false, squeezed: false, swept: false, checkedExit: false };
+      this.onMissionComplete = null;
+      InteractionState.equippedItem = null;
+      InteractionState.crouching = false;
+      InteractionState.inspectEl = null;
+      updateEquippedVisual();
+
+      if (this.timerHandle) clearInterval(this.timerHandle);
+      this.timerHandle = setInterval(() => this.tickSecond(), 1000);
+
+      // Reset Player Rig Position
+      const rig = document.getElementById('player-rig');
+      rig.object3D.position.set(0, 0, 5.5);
+      rig.object3D.rotation.set(0, 0, 0);
+      if (rig.components['desktop-controls']) {
+        rig.components['desktop-controls'].yaw = 0;
+        rig.components['desktop-controls'].pitch = 0;
+      }
+
+      this.updateHud();
+    },
+
+    tickSecond() {
+      if (!this.active || this.paused || isModalOpen() || this.mode === 'free' || this.mode === 'hub' || this.mode === 'equipment') return;
+      this.elapsedSec += 1;
+
+      // Dynamic Scenario Escalation based on Difficulty
+      if (this.mode === 'scenario' && this.fireActive && !this.evacuated) {
+        const diffRate = this.difficulty === 'advanced' ? 1.8 : (this.difficulty === 'intermediate' ? 1.2 : 0.7);
+        if (!this.alarmRaised && this.elapsedSec === Math.round(14 / diffRate)) {
+          this.recordDecision(false, 'Delay in raising the alarm allowed smoke to spread faster!', -8);
+          speakAndSubtitle('Warning: Smoke is thickening! Raise the fire alarm and stay low!');
+        }
+        if (this.elapsedSec > 18 && this.smokeLevel < 3) {
+          this.smokeLevel = Math.min(3, this.smokeLevel + 0.08 * diffRate);
+          if (this.smokeLevel > 1.3 && !InteractionState.crouching && this.elapsedSec % 9 === 0) {
+            this.recordDecision(false, 'Standing upright in heavy smoke! Press C (or Crouch in VR) to stay low below smoke.', -5);
+          }
+        }
+        if (this.difficulty === 'advanced' && this.elapsedSec === 45 && !this.called911) {
+          this.recordDecision(false, 'Advanced timer: Emergency services have not been notified yet!', -6);
+        }
+        const rigZ = document.getElementById('player-rig')?.object3D?.position?.z ?? 0;
+        if (rigZ < -9.0) this.completedSteps.add('exited_outside');
+        else if (this.completedSteps.has('exited_outside') && rigZ > -8.2 && !this.completedSteps.has('reentry_warned')) {
+          this.completedSteps.add('reentry_warned');
+          this.recordDecision(false, 'NEVER re-enter an evacuated building! Proceed directly to the green Assembly Point!', -15);
+        }
+      }
+      this.updateHud();
+    },
+
+    setObjective(txt) {
+      this.objectiveText = txt;
+      this.updateHud();
+    },
+
+    recordDecision(good, msg, scoreDelta = 0, xpBonus = 0) {
+      this.score = Math.max(0, Math.min(100, this.score + scoreDelta));
+      this.xpEarned = Math.max(0, this.xpEarned + xpBonus);
+      this.decisions.push({ good, msg, delta: scoreDelta, xp: xpBonus, time: this.elapsedSec });
+      if (good) {
+        profile.stats.correctDecisions += 1;
+        SoundFX.chime();
+        showToast(msg, 'good');
+      } else {
+        profile.stats.incorrectDecisions += 1;
+        SoundFX.bad();
+        showToast(msg, 'bad');
+      }
+      speakAndSubtitle(msg);
+      this.updateHud();
+    },
+
+    simulateEmergencyCall() {
+      if (!this.active) return;
+      if (this.called911) {
+        showToast('Simulated emergency services already notified.', 'info');
+        return;
+      }
+      this.called911 = true;
+      this.recordDecision(true, 'Simulation-Only 911 / Emergency Call placed with location & hazard details! (+20 XP)', 5, 20);
+    },
+
+    updateHud() {
+      const m = String(Math.floor(this.elapsedSec / 60)).padStart(2, '0');
+      const s = String(this.elapsedSec % 60).padStart(2, '0');
+      document.getElementById('hud-mode-badge').textContent = this.mode.toUpperCase();
+      document.getElementById('hud-mission-name').textContent = this.title;
+      document.getElementById('hud-objective').textContent = this.objectiveText;
+      document.getElementById('hud-score').textContent = this.score;
+      document.getElementById('hud-score').style.color = this.score >= 80 ? 'var(--safe)' : (this.score >= 60 ? 'var(--accent-2)' : 'var(--danger)');
+      document.getElementById('hud-timer').textContent = `${m}:${s}`;
+      document.getElementById('hud-stance').textContent = InteractionState.crouching ? 'Low (Safe in Smoke)' : 'Standing';
+      document.getElementById('hud-equipped-bar').textContent = InteractionState.equippedItem
+        ? `Equipped: ${InteractionState.equippedItem.name} (Press F / Trigger to Use)`
+        : 'Equipped: None (Press F / E on tools to equip)';
+    },
+
+    finishMission(quizList = [], recommendations = []) {
+      SoundFX.stopAlarm();
+      this.evacuated = true;
+      if (this.timerHandle) { clearInterval(this.timerHandle); this.timerHandle = null; }
+      if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
+
+      const finalizeReport = (quizCorrectCount = 0, quizTotal = 0) => {
+        const finalScore = Math.max(0, Math.min(100, this.score + (quizTotal ? Math.round((quizCorrectCount / quizTotal) * 10) - 5 : 0)));
+        const medal = getMedalForScore(finalScore);
+        const totalXp = Math.max(20, this.xpEarned + Math.round(finalScore * 0.8) + quizCorrectCount * 15);
+        profile.xp += totalXp;
+
+        if (this.mode === 'scenario') {
+          const prev = profile.completedMissions[this.currentId];
+          profile.completedMissions[this.currentId] = {
+            bestScore: prev ? Math.max(prev.bestScore, finalScore) : finalScore,
+            medal, attempts: (prev?.attempts || 0) + 1, lastTime: this.elapsedSec
+          };
+          profile.stats.evacTotal += 1;
+          if (finalScore >= 70) profile.stats.evacCorrect += 1;
+        } else if (this.mode === 'academy' || this.mode === 'lab') {
+          const key = this.currentId;
+          const prev = profile.completedAcademy[key];
+          profile.completedAcademy[key] = {
+            score: prev ? Math.max(prev.score, finalScore) : finalScore,
+            quizPassed: quizTotal === 0 || quizCorrectCount >= Math.ceil(quizTotal / 2)
+          };
+        } else if (this.mode === 'disaster') {
+          const prev = profile.completedDisasters[this.currentId];
+          profile.completedDisasters[this.currentId] = {
+            score: prev ? Math.max(prev.score, finalScore) : finalScore,
+            quizPassed: true
+          };
+        }
+
+        // Daily Challenge bonus
+        const today = new Date().toISOString().slice(0, 10);
+        if (profile.dailyChallenge.date === today && profile.dailyChallenge.id === this.currentId && !profile.dailyChallenge.completed) {
+          profile.dailyChallenge.completed = true;
+          profile.xp += 60;
+          showToast('Daily Training Challenge Completed! +60 Bonus XP!', 'good');
+        }
+
+        saveProfile();
+        evaluateAchievements();
+        SoundFX.fanfare();
+        showMissionReportModal({
+          title: this.title,
+          status: 'Completed Safely',
+          timeSec: this.elapsedSec,
+          hazardsFound: this.hazardsFound,
+          hazardsTotal: this.hazardsTotal,
+          decisions: this.decisions,
+          xpEarned: totalXp,
+          finalScore,
+          medal,
+          recommendations: recommendations.length ? recommendations : buildAutoRecommendations(this.decisions, this.alarmRaised, this.called911)
+        });
+      };
+
+      if (quizList && quizList.length > 0) {
+        runQuizModal(`Knowledge Check: ${this.title}`, quizList, (correctCount) => {
+          finalizeReport(correctCount, quizList.length);
+        });
+      } else {
+        finalizeReport(0, 0);
+      }
+    }
+  };
+
+  function buildAutoRecommendations(decisions, alarmRaised, called911) {
+    const recs = [];
+    if (!alarmRaised) recs.push('Always pull/activate the fire alarm immediately so others can evacuate early.');
+    if (!called911) recs.push('Remember to place an emergency call (simulated in training) from a safe location outside.');
+    const bads = decisions.filter(d => !d.good);
+    if (bads.length > 0) recs.push(`Review ${bads.length} safety warning(s) flagged during your run (e.g., ${bads[0].msg}).`);
+    if (!recs.length) recs.push('Excellent situational awareness! Try Intermediate or Advanced difficulty for stricter timing and blocked routes.');
+    return recs;
+  }
+
+  /* Equipped Tool Helper */
+  function updateEquippedVisual() {
+    const vm = document.getElementById('equipped-viewmodel');
+    const vr = document.getElementById('vr-equipped-right');
+    [vm, vr].forEach(holder => {
+      if (!holder) return;
+      while (holder.firstChild) holder.removeChild(holder.firstChild);
+      if (!InteractionState.equippedItem) { holder.setAttribute('visible', false); return; }
+      holder.setAttribute('visible', true);
+      const col = InteractionState.equippedItem.type === 'blanket' ? '#fef08a' : '#dc2626';
+      WorldBuilder.add('a-cylinder', { radius: 0.06, height: 0.28, color: col }, holder);
+    });
+    SimEngine.updateHud();
+  }
+
+  function triggerHoveredInteraction() {
+    if (InteractionState.hoveredEl && InteractionState.hoveredEl._onInteract) {
+      InteractionState.hoveredEl._onInteract(InteractionState.hoveredEl);
+    }
+  }
+
+  function toggleCrouch() {
+    InteractionState.crouching = !InteractionState.crouching;
+    SimEngine.updateHud();
+    showToast(InteractionState.crouching ? 'Staying Low (Crouched — safer below smoke)' : 'Standing upright', 'info');
+  }
+
+  function useEquippedTool() {
+    if (!SimEngine.active) return;
+    if (!InteractionState.equippedItem) {
+      showToast('No equipment equipped. Interact with an extinguisher or fire blanket first.', 'info');
+      return;
+    }
+    SoundFX.spray();
+    if (SimEngine.mode === 'lab') {
+      handleLabToolUse();
+    } else if (SimEngine.mode === 'scenario') {
+      handleScenarioToolUse();
+    } else {
+      showToast(`Used ${InteractionState.equippedItem.name}`, 'info');
+    }
+  }
+
+  /* ============================================================================
+   * 7. 3D ENVIRONMENT BUILDERS (HUB, ACADEMY L1-L5, LAB, 14 SCENARIOS, 4 DISASTERS, EQUIPMENT)
+   * ========================================================================== */
+  function buildHubLobby() {
+    WorldBuilder.clear();
+    SimEngine.resetSession('hub', 'hub', 'Firefighter Training Academy Bay');
+    InteractionState.worldBounds = { minX: -12, maxX: 12, minZ: -12, maxZ: 12 };
+    WorldBuilder.buildFloor(26, 26, 'concrete');
+    WorldBuilder.buildWall(0, 3, -12, 26, 6, 0.5, '#334155');
+    WorldBuilder.buildWall(-12, 3, 0, 0.5, 6, 26, '#475569');
+    WorldBuilder.buildWall(12, 3, 0, 0.5, 6, 26, '#475569');
+
+    // Procedural Fire Engine Silhouette inside Station Bay
+    const truck = WorldBuilder.add('a-entity', { position: '-5.5 0 -4' });
+    WorldBuilder.add('a-box', { position: '0 1.1 0', width: 2.3, height: 1.7, depth: 5.4, color: '#dc2626' }, truck);
+    WorldBuilder.add('a-box', { position: '0 1.4 2.1', width: 2.25, height: 1.4, depth: 1.4, color: '#b91c1c' }, truck);
+    WorldBuilder.add('a-box', { position: '0 1.65 2.82', width: 1.9, height: 0.75, depth: 0.06, color: '#38bdf8' }, truck);
+    [-1.1, 1.1].forEach(wx => [-1.7, 1.7].forEach(wz => {
+      WorldBuilder.add('a-cylinder', { position: `${wx} 0.45 ${wz}`, rotation: '0 0 90', radius: 0.45, height: 0.3, color: '#0f172a' }, truck);
+    }));
+    WorldBuilder.add('a-entity', { position: '0 2.3 2.1', 'beacon-fx': 'active: true; color: #ef4444' }, truck);
+
+    // Interactive 3D Kiosks in the Bay
+    const kiosks = [
+      { x: 0, z: -3, col: '#f97316', title: 'Training Academy\n(Levels 1 - 5)', fn: () => { openMenuTab('academy'); } },
+      { x: 3.5, z: -3, col: '#ef4444', title: 'Scenario Missions\n(14 Emergencies)', fn: () => { openMenuTab('scenarios'); } },
+      { x: 6.8, z: -2, col: '#3b82f6', title: 'Equipment Room\n(13 Interactive Tools)', fn: () => { launchEquipmentRoom(); } },
+      { x: 3.5, z: 1.5, col: '#22c55e', title: 'Fire Safety Lab\n(PASS Training)', fn: () => { launchFireLab(); } }
+    ];
+    kiosks.forEach(k => {
+      const ped = WorldBuilder.add('a-box', { position: `${k.x} 0.8 ${k.z}`, width: 1.5, height: 1.6, depth: 0.4, color: '#1e293b' });
+      WorldBuilder.add('a-plane', { position: '0 0.25 0.21', width: 1.35, height: 0.8, color: k.col, material: 'shader: flat' }, ped);
+      WorldBuilder.add('a-text', { value: k.title, position: '0 0.25 0.22', align: 'center', width: 2.2, color: '#fff' }, ped);
+      WorldBuilder.bindInteract(ped, `Open ${k.title.replace('\n', ' ')}`, k.fn);
+    });
+    SimEngine.setObjective('Welcome to the Academy Hub! Open the menu or click any 3D kiosk.');
+  }
+
+  /* Training Academy Levels 1-5 + Final Assessment */
+  function launchAcademy(levelId) {
+    const lvl = ACADEMY_LEVELS.find(l => l.id === levelId);
+    if (!lvl) return;
+    if (levelId === 'level_4') { launchFireLab(); return; }
+
+    enter3DMode();
+    WorldBuilder.clear();
+    SimEngine.resetSession('academy', levelId, lvl.title, 'beginner');
+    InteractionState.worldBounds = { minX: -6.5, maxX: 6.5, minZ: -6.5, maxZ: 12 };
+
+    // Build Multi-Room Training Wing
+    WorldBuilder.buildFloor(14, 14, 'wood');
+    WorldBuilder.buildFloor(16, 10, 'grass', -0.02);
+    WorldBuilder.buildWall(-6.5, 1.6, 0, 0.3, 3.2, 14, '#e2e8f0');
+    WorldBuilder.buildWall(6.5, 1.6, 0, 0.3, 3.2, 14, '#e2e8f0');
+    WorldBuilder.buildWall(-3.6, 1.6, -6.5, 5.8, 3.2, 0.3, '#cbd5e1');
+    WorldBuilder.buildWall(3.6, 1.6, -6.5, 5.8, 3.2, 0.3, '#cbd5e1');
+    WorldBuilder.buildWall(0, 1.6, 6.5, 13, 3.2, 0.3, '#cbd5e1');
+
+    // Lesson Info Board at Spawn
+    const board = WorldBuilder.add('a-box', { position: '-2.6 1.6 3.5', rotation: '0 25 0', width: 2.6, height: 1.7, depth: 0.1, color: '#0f172a' });
+    WorldBuilder.add('a-text', {
+      value: `${lvl.title}\n\n` + lvl.lessons.map((s, i) => `${i + 1}. ${s}`).join('\n'),
+      position: '-1.15 0.68 0.06', width: 2.3, 'wrap-count': 44, color: '#f8fafc', baseline: 'top'
+    }, board);
+
+    if (levelId === 'level_1' || levelId === 'level_2') {
+      // Interactive Hazard Inspection & Remediation
+      SimEngine.hazardsTotal = lvl.hazards.length;
+      SimEngine.setObjective(`Inspect the room and fix all ${lvl.hazards.length} fire hazards (0/${lvl.hazards.length})`);
+
+      // Fire Triangle Interactive Display in Level 1
+      if (levelId === 'level_1') {
+        const tri = WorldBuilder.add('a-box', { position: '2.8 1.4 3.5', rotation: '0 -25 0', width: 2.2, height: 1.4, depth: 0.1, color: '#1e293b' });
+        WorldBuilder.add('a-text', {
+          value: 'FIRE TETRAHEDRON\n\nHEAT + FUEL + OXYGEN\n+ CHEMICAL CHAIN REACTION\n\nClick to test removing 1 element!',
+          position: '0 0.05 0.06', align: 'center', width: 2.1, color: '#fbbf24'
+        }, tri);
+        WorldBuilder.bindInteract(tri, 'Inspect Fire Tetrahedron', () => {
+          SimEngine.recordDecision(true, 'Correct! Removing Heat, Fuel, Oxygen, or the Chain Reaction stops fire! (+10 XP)', 0, 10);
+        });
+      }
+
+      // Furniture props for realism
+      WorldBuilder.add('a-box', { position: '-4.2 0.45 -4.0', width: 1.6, height: 0.9, depth: 1.0, color: '#78350f' });
+      WorldBuilder.add('a-box', { position: '4.0 0.35 -2.0', width: 1.0, height: 0.7, depth: 1.0, color: '#475569' });
+
+      lvl.hazards.forEach(hz => {
+        const marker = WorldBuilder.add('a-entity', { position: `${hz.pos[0]} ${hz.pos[1]} ${hz.pos[2]}` });
+        const box = WorldBuilder.add('a-box', { width: 0.55, height: 0.55, depth: 0.55, color: '#ef4444' }, marker);
+        WorldBuilder.add('a-entity', { position: '0 0.55 0', 'beacon-fx': 'active: true; color: #facc15' }, marker);
+        WorldBuilder.add('a-text', { value: `HAZARD:\n${hz.name}`, position: '0 0.9 0', align: 'center', width: 2.2, color: '#fef08a' }, marker);
+        let fixed = false;
+        WorldBuilder.bindInteract(box, `Fix Hazard: ${hz.name}`, () => {
+          if (fixed) return;
+          fixed = true;
+          box.setAttribute('color', '#22c55e');
+          SimEngine.hazardsFound += 1;
+          profile.stats.hazardsIdentified += 1;
+          SimEngine.recordDecision(true, `${hz.fix} — ${hz.tip}`, 0, 15);
+          SimEngine.setObjective(`Fix fire hazards (${SimEngine.hazardsFound}/${lvl.hazards.length})`);
+          if (SimEngine.hazardsFound >= lvl.hazards.length) {
+            setTimeout(() => SimEngine.finishMission(lvl.quiz, ['Great hazard detection! Keep applying these checks at home and work.']), 800);
+          }
+        });
+      });
+
+      WorldBuilder.buildDoor(-0.5, -6.5, 0, 'Emergency Exit', true, false, () => {});
+    } else if (levelId === 'level_3') {
+      // Emergency Response Practice: Alarm + Call + Stay Low + Close Door + Avoid Elevator + Assembly Point
+      SimEngine.fireActive = true;
+      SimEngine.setObjective('1) Pull Alarm 2) Stay Low (C) under smoke 3) Close door 4) Avoid Elevator -> Exit to Assembly Point');
+      WorldBuilder.buildAlarmPull(2.0, 1.4, 2.0, 0, () => {
+        if (!SimEngine.alarmRaised) {
+          SimEngine.alarmRaised = true;
+          SoundFX.startAlarm('klaxon');
+          SimEngine.recordDecision(true, 'Fire alarm raised! Now avoid the elevator, stay low, and evacuate! (+20 XP)', 0, 20);
+        }
+      });
+      // Smoke layer in middle of room
+      WorldBuilder.add('a-entity', { position: '0 1.7 -2', 'smoke-fx': 'density: 1.8; active: true' });
+      // Fake Elevator with Warning
+      const elev = WorldBuilder.add('a-box', { position: '-4.8 1.3 -2', width: 1.4, height: 2.5, depth: 0.3, color: '#64748b' });
+      WorldBuilder.add('a-plane', { position: '0 0.2 0.16', width: 1.0, height: 1.0, material: `src: ${TextureCache.elevator_warn.src}; shader: flat` }, elev);
+      WorldBuilder.bindInteract(elev, 'Elevator (Check)', () => {
+        SimEngine.recordDecision(false, 'UNSAFE! Never use elevators during a fire — use stairs and clear exits!', -15);
+      });
+      // Inner Smoke Barrier Door
+      WorldBuilder.buildDoor(-0.5, -1.5, 0, 'Corridor Smoke Door (Close behind you!)', false, false, (isOpen) => {
+        if (!isOpen && !SimEngine.completedSteps.has('closed_door')) {
+          SimEngine.completedSteps.add('closed_door');
+          SimEngine.recordDecision(true, 'Closed door behind you to contain smoke spread! (+15 XP)', 0, 15);
+        }
+      });
+      WorldBuilder.buildDoor(-0.5, -6.5, 0, 'Emergency Exit', true, false, () => {
+        if (!InteractionState.crouching) {
+          SimEngine.recordDecision(false, 'Tip: Stay low (press C) when exiting through smoke-contaminated areas.', -5);
+        }
+      });
+      WorldBuilder.buildAssemblyPoint(0, -10.5, () => {
+        if (!SimEngine.alarmRaised) SimEngine.recordDecision(false, 'You forgot to raise the fire alarm before evacuating!', -10);
+        SimEngine.finishMission(lvl.quiz);
+      });
+      InteractionState.worldBounds.minZ = -12.5;
+    } else if (levelId === 'level_5' || levelId === 'final_assessment') {
+      // Advanced Management & Final Assessment
+      SimEngine.fireActive = true;
+      SimEngine.setObjective('Assess hazards, guide occupant safely, do NOT re-enter smoke, reach Assembly Point & brief responders.');
+      WorldBuilder.buildAlarmPull(2.5, 1.4, 2.5, 0, () => {
+        if (!SimEngine.alarmRaised) {
+          SimEngine.alarmRaised = true; SoundFX.startAlarm('klaxon');
+          SimEngine.recordDecision(true, 'Alarm activated! (+15 XP)', 0, 15);
+        }
+      });
+      // Dangerous heavy fire zone (must NOT enter)
+      WorldBuilder.buildFireHazard(-4.0, 0, -3.5, 'Large Spreading Fire (DO NOT APPROACH)', 1.7, () => {
+        SimEngine.recordDecision(false, 'DANGER! Never approach a large spreading fire or attempt untrained entry — evacuate immediately!', -20);
+      });
+      // Occupant to guide safely
+      let guided = false;
+      WorldBuilder.buildNPC(2.2, -1.5, '#38bdf8', 'Injured/Disoriented Occupant', (npc) => {
+        if (guided) return; guided = true;
+        npc.setAttribute('position', '0.8 0 -9.0');
+        SimEngine.recordDecision(true, 'Safely guided occupant along clear exit route without entering dangerous smoke! (+25 XP)', 0, 25);
+      });
+      WorldBuilder.buildDoor(-0.5, -6.5, 0, 'Safe Exit Door', true, false, () => {});
+      WorldBuilder.buildAssemblyPoint(0, -10.5, () => {
+        openDecisionModal(
+          'Emergency Responder Briefing',
+          'Firefighters arrive at the Assembly Point. What information do you report?',
+          [
+            { label: 'Report fire location, heavy smoke/hazardous materials observed, and headcount status.', good: true, feedback: 'Outstanding leadership! Accurate responder briefings save lives. (+25 XP)', xp: 25 },
+            { label: 'Run back inside the smoky room to grab personal laptops.', good: false, feedback: 'NEVER re-enter an evacuated building! (-20 pts)', delta: -20 }
+          ],
+          () => SimEngine.finishMission(lvl.quiz)
+        );
+      });
+      InteractionState.worldBounds.minZ = -12.5;
+    }
+  }
+
+  /* Level 4: Interactive Fire Safety & Extinguisher Training Lab */
+  let labTargetFire = null;
+  let labFireEl = null;
+  const LAB_SCENARIOS = [
+    { id: 'paper', name: 'Paper & Wood Bin Fire (Class A)', right: ['water', 'powder', 'foam'], small: true, escapeClear: true, note: 'Water, Foam, or ABC Powder work on Class A combustibles when small and escape is clear.' },
+    { id: 'electrical', name: 'Overheated Electrical Panel (Class C/E)', right: ['co2', 'powder'], forbidden: ['water', 'foam'], small: true, escapeClear: true, note: 'NEVER use Water or Foam on energized electrical fires! Use CO2 or Dry Powder.' },
+    { id: 'grease', name: 'Cooking Oil Pan Fire (Class F/K)', right: ['wet_chem', 'blanket'], forbidden: ['water'], small: true, escapeClear: true, note: 'NEVER use Water on grease fires! Use Wet Chemical or a Fire Blanket, or evacuate.' },
+    { id: 'flammable', name: 'Small Solvent Tray Fire (Class B)', right: ['foam', 'co2', 'powder'], forbidden: ['water'], small: true, escapeClear: true, note: 'Use Foam, CO2, or Powder on flammable liquid fires — never a direct water jet.' },
+    { id: 'gas_large', name: 'Spreading Gas Leak & Large Fire (EVACUATE!)', right: ['evacuate'], small: false, escapeClear: false, note: 'Large spreading fires or gas leaks require IMMEDIATE EVACUATION, never fighting with an extinguisher!' }
+  ];
+
+  function launchFireLab() {
+    enter3DMode();
+    WorldBuilder.clear();
+    SimEngine.resetSession('lab', 'level_4', 'Level 4: Fire Safety & Extinguisher Lab', 'beginner');
+    InteractionState.worldBounds = { minX: -8, maxX: 8, minZ: -8, maxZ: 8 };
+    WorldBuilder.buildFloor(17, 17, 'tile');
+    WorldBuilder.buildWall(0, 1.8, -8, 17, 3.6, 0.4, '#334155');
+    WorldBuilder.buildWall(-8, 1.8, 0, 0.4, 3.6, 17, '#475569');
+    WorldBuilder.buildWall(8, 1.8, 0, 0.4, 3.6, 17, '#475569');
+
+    // Lab Banner & PASS Instructions
+    const sign = WorldBuilder.add('a-box', { position: '0 2.3 -7.7', width: 6.5, height: 1.5, depth: 0.1, color: '#0f172a' });
+    WorldBuilder.add('a-text', {
+      value: 'FIRE EXTINGUISHER LAB (PASS TECHNIQUE)\n1) Check clear Escape Route behind you  2) Pick matching Extinguisher\n3) P-Pull Pin  A-Aim at Base  S-Squeeze  S-Sweep  |  OR EVACUATE if large/gas!',
+      position: '0 0 0.08', align: 'center', width: 6.0, color: '#fef08a'
+    }, sign);
+
+    // Extinguisher Rack
+    ['water', 'foam', 'co2', 'powder', 'wet_chem'].forEach((type, idx) => {
+      WorldBuilder.buildExtinguisherProp(-4.5 + idx * 1.8, 0, 1.5, type, (t, name) => {
+        InteractionState.equippedItem = { type: t, name };
+        SimEngine.passState = { pulled: false, aimed: false, squeezed: false, swept: false, checkedExit: SimEngine.passState.checkedExit };
+        updateEquippedVisual();
+        showToast(`Picked up ${name}. First check your Clear Escape Exit, then aim at the test fire & press F!`, 'info');
+      });
+    });
+
+    // Fire Blanket on Rack
+    const blanket = WorldBuilder.add('a-box', { position: '4.6 0.9 1.5', width: 0.55, height: 0.7, depth: 0.2, color: '#dc2626' });
+    WorldBuilder.add('a-text', { value: 'FIRE\nBLANKET', position: '0 0 0.12', align: 'center', width: 1.4, color: '#fef08a' }, blanket);
+    WorldBuilder.bindInteract(blanket, 'Pick up Fire Blanket', () => {
+      InteractionState.equippedItem = { type: 'blanket', name: 'Fire Blanket' };
+      updateEquippedVisual();
+      showToast('Equipped Fire Blanket! Aim at small grease fire and press F to smother.', 'info');
+    });
+
+    // Clear Escape Route Door (Check Escape Route Step)
+    WorldBuilder.buildDoor(6.2, 5.5, 90, 'Check Escape Route / Evacuate Lab', true, false, () => {
+      if (labTargetFire && labTargetFire.id === 'gas_large') {
+        SimEngine.recordDecision(true, 'Correct! Large gas fires require immediate evacuation, NOT firefighting! (+30 XP)', 0, 30);
+        advanceLabScenario();
+      } else {
+        SimEngine.passState.checkedExit = true;
+        SimEngine.recordDecision(true, 'Escape route verified clear behind you! Safe to attempt PASS if fire is small. (+10 XP)', 0, 10);
+      }
+    });
+
+    // Test Burn Tray
+    WorldBuilder.add('a-cylinder', { position: '0 0.25 -4.2', radius: 1.1, height: 0.5, color: '#1e293b' });
+    labFireEl = WorldBuilder.add('a-entity', { position: '0 0.5 -4.2', 'fire-fx': 'intensity: 1.0; active: true' });
+    const fireHit = WorldBuilder.add('a-box', { position: '0 1.0 -4.2', width: 1.6, height: 1.5, depth: 1.6, material: 'opacity: 0; transparent: true' });
+    WorldBuilder.bindInteract(fireHit, 'Inspect Test Fire / Apply PASS', () => handleLabToolUse());
+
+    // Scenario Selector Buttons on Wall
+    let currentLabIdx = 0;
+    function loadLabCase(idx) {
+      currentLabIdx = idx;
+      labTargetFire = LAB_SCENARIOS[idx];
+      SimEngine.passState = { pulled: false, aimed: false, squeezed: false, swept: false, checkedExit: false };
+      labFireEl.setAttribute('fire-fx', `intensity: ${labTargetFire.small ? 0.9 : 1.9}; active: true`);
+      SimEngine.setObjective(`Test ${idx + 1}/${LAB_SCENARIOS.length}: ${labTargetFire.name} — Verify escape route, pick proper tool (or evacuate!)`);
+      speakAndSubtitle(`Lab Case ${idx + 1}: ${labTargetFire.name}.`);
+    }
+    window.advanceLabScenario = () => {
+      if (currentLabIdx + 1 < LAB_SCENARIOS.length) {
+        loadLabCase(currentLabIdx + 1);
+      } else {
+        const l4 = ACADEMY_LEVELS.find(l => l.id === 'level_4');
+        SimEngine.finishMission(l4.quiz, ['Remember: Only fight small fires when the right extinguisher is ready and your escape route is clear.']);
+      }
+    };
+    loadLabCase(0);
+  }
+
+  function handleLabToolUse() {
+    if (!labTargetFire) return;
+    if (!labTargetFire.small) {
+      SimEngine.recordDecision(false, 'STOP! This fire is too large / gas-fed! Evacuate through the green EXIT door instead of fighting it!', -15);
+      return;
+    }
+    const eq = InteractionState.equippedItem;
+    if (!eq) {
+      showToast('Pick up an extinguisher or fire blanket from the rack first!', 'info');
+      return;
+    }
+    if (labTargetFire.forbidden && labTargetFire.forbidden.includes(eq.type)) {
+      SimEngine.recordDecision(false, `DANGEROUS CHOICE! ${labTargetFire.note}`, -18);
+      return;
+    }
+    if (!labTargetFire.right.includes(eq.type)) {
+      SimEngine.recordDecision(false, `Ineffective agent for ${labTargetFire.name}. ${labTargetFire.note}`, -10);
+      return;
+    }
+    if (!SimEngine.passState.checkedExit) {
+      showToast('Safety Tip: Check your Clear Escape Exit door first before engaging the fire!', 'info');
+      SimEngine.passState.checkedExit = true;
+    }
+
+    // Step through PASS interactively
+    const ps = SimEngine.passState;
+    if (!ps.pulled) {
+      ps.pulled = true;
+      showToast('PASS [P]: Pin Pulled! Press F / Click fire again to Aim at base.', 'info');
+    } else if (!ps.aimed) {
+      ps.aimed = true;
+      showToast('PASS [A]: Aimed low at base of flames! Press F / Click fire to Squeeze.', 'info');
+    } else if (!ps.squeezed) {
+      ps.squeezed = true;
+      showToast('PASS [S]: Lever Squeezed! Press F / Click fire once more to Sweep side-to-side.', 'info');
+    } else {
+      ps.swept = true;
+      labFireEl.setAttribute('fire-fx', 'active: false');
+      SimEngine.recordDecision(true, `PASS Completed! Extinguished ${labTargetFire.name}. ${labTargetFire.note} (+25 XP)`, 0, 25);
+      setTimeout(() => window.advanceLabScenario(), 950);
+    }
+  }
+
+  /* ============================================================================
+   * 8. PLAYABLE 3D SCENARIO MISSIONS (ALL 14 SCENARIOS)
+   * ========================================================================== */
+  function launchScenario(scenarioId, difficulty = 'beginner') {
+    const sc = SCENARIO_MISSIONS.find(s => s.id === scenarioId);
+    if (!sc) return;
+    enter3DMode();
+    WorldBuilder.clear();
+    SimEngine.resetSession('scenario', sc.id, `Scenario ${sc.code}: ${sc.title}`, difficulty);
+    SimEngine.fireActive = true;
+    InteractionState.worldBounds = { minX: -9, maxX: 9, minZ: -13, maxZ: 9 };
+
+    // Environment-specific ground, walls & lighting
+    const isOutdoor = sc.env === 'forest';
+    const floorTex = isOutdoor ? 'grass' : (sc.env === 'home' ? 'wood' : (sc.env === 'industrial' ? 'concrete' : 'tile'));
+    WorldBuilder.buildFloor(19, 19, floorTex);
+    WorldBuilder.buildFloor(22, 10, 'grass', -0.02);
+
+    const wallCol = sc.env === 'home' ? '#fde68a' : (sc.env === 'industrial' ? '#64748b' : '#cbd5e1');
+    if (!isOutdoor) {
+      WorldBuilder.buildWall(-8.5, 1.7, 0, 0.35, 3.4, 18, wallCol);
+      WorldBuilder.buildWall(8.5, 1.7, 0, 0.35, 3.4, 18, wallCol);
+      WorldBuilder.buildWall(-4.5, 1.7, -8.5, 7.2, 3.4, 0.35, wallCol);
+      WorldBuilder.buildWall(4.5, 1.7, -8.5, 7.2, 3.4, 0.35, wallCol);
+      WorldBuilder.buildWall(0, 1.7, 8.5, 17, 3.4, 0.35, wallCol);
+      // Interior dividing wall with doorway
+      WorldBuilder.buildWall(-4.5, 1.7, -1.5, 6.5, 3.4, 0.25, '#94a3b8');
+      WorldBuilder.buildWall(4.5, 1.7, -1.5, 6.5, 3.4, 0.25, '#94a3b8');
+      WorldBuilder.buildDoor(-0.5, -1.5, 0, 'Interior Corridor Door (Close behind you)', false, false, (opened) => {
+        if (!opened && !SimEngine.completedSteps.has('door_closed')) {
+          SimEngine.completedSteps.add('door_closed');
+          SimEngine.recordDecision(true, 'Closed interior door to slow smoke spread! (+15 XP)', 0, 15);
+        }
+      });
+    } else {
+      // Forest trees & wind indicator
+      for (let i = 0; i < 16; i++) {
+        const tx = Math.cos(i * 1.3) * 7.5 + (i % 3);
+        const tz = Math.sin(i * 1.7) * 6.5 - 1;
+        if (Math.abs(tx) < 2 && tz < -4) continue;
+        WorldBuilder.add('a-cylinder', { position: `${tx} 1.1 ${tz}`, radius: 0.22, height: 2.2, color: '#78350f' });
+        WorldBuilder.add('a-cone', { position: `${tx} 3.0 ${tz}`, 'radius-bottom': 1.2, 'radius-top': 0.05, height: 2.8, color: '#166534' });
+      }
+      WorldBuilder.add('a-text', {
+        value: 'WIND BLOWING EAST ➔\nEvacuate NORTH / UPWIND to Safe Zone!',
+        position: '0 2.5 -2', align: 'center', width: 5, color: '#fef08a'
+      });
+    }
+
+    // Smoke Detector & Alarm Pull Station
+    WorldBuilder.buildSmokeDetector(0, 3.2, 2.5, true);
+    SoundFX.startAlarm('smoke');
+    WorldBuilder.buildAlarmPull(2.2, 1.35, 3.5, 0, () => {
+      if (!SimEngine.alarmRaised) {
+        SimEngine.alarmRaised = true;
+        SoundFX.startAlarm('klaxon');
+        SimEngine.recordDecision(true, 'Alarm activated! Alerting everyone to evacuate. (+20 XP)', 0, 20);
+      }
+    });
+
+    // Fire Hazard Prop
+    const fireEl = WorldBuilder.buildFireHazard(sc.firePos[0], sc.firePos[1], sc.firePos[2], sc.fireKind, sc.spreading ? 1.45 : 0.95, () => {
+      if (sc.spreading) {
+        SimEngine.recordDecision(false, 'DANGER! This fire is spreading / hazardous — evacuate immediately rather than approaching!', -15);
+      } else {
+        handleScenarioToolUse(fireEl);
+      }
+    });
+    window._activeScenarioFire = { sc, fireEl, extinguished: false };
+
+    // Provide Extinguishers & Fire Blanket (to test decision-making!)
+    WorldBuilder.buildExtinguisherProp(-5.5, 0, 3.0, 'water', (t, name) => {
+      InteractionState.equippedItem = { type: t, name }; updateEquippedVisual();
+      showToast(`Picked up ${name}. Think carefully: is water safe for ${sc.fireKind}?`, 'info');
+    });
+    WorldBuilder.buildExtinguisherProp(-4.2, 0, 3.0, sc.fireKind === 'grease' ? 'wet_chem' : 'co2', (t, name) => {
+      InteractionState.equippedItem = { type: t, name }; updateEquippedVisual();
+      showToast(`Picked up ${name}.`, 'info');
+    });
+
+    // Optional Elevator Trap
+    if (sc.hasElevator) {
+      const elev = WorldBuilder.add('a-box', { position: '-6.5 1.3 -3.5', width: 1.5, height: 2.5, depth: 0.3, color: '#475569' });
+      WorldBuilder.add('a-plane', { position: '0 0.2 0.16', width: 1.1, height: 1.1, material: `src: ${TextureCache.elevator_warn.src}; shader: flat` }, elev);
+      WorldBuilder.bindInteract(elev, 'Use Elevator', () => {
+        SimEngine.recordDecision(false, 'CRITICAL ERROR: Never use elevators during a fire emergency! Use stairs/exits.', -18);
+      });
+    }
+
+    // Optional Occupant to Warn/Guide
+    if (sc.hasOccupant) {
+      let warned = false;
+      WorldBuilder.buildNPC(4.5, 1.5, '#38bdf8', 'Occupant / Colleague', (npc) => {
+        if (warned) return; warned = true;
+        npc.setAttribute('position', '1.4 0 -10.8');
+        SimEngine.recordDecision(true, 'Warned and guided occupant toward safe exit! (+20 XP)', 0, 20);
+      });
+    }
+
+    // Primary Exit (potentially blocked on Intermediate/Advanced or specific scenarios)
+    const blockPrimary = sc.blockedMainExit || difficulty === 'advanced';
+    if (blockPrimary) {
+      WorldBuilder.buildDoor(-3.0, -8.5, 0, 'North-West Exit', true, true);
+      WorldBuilder.buildDoor(0.8, -8.5, 0, 'Clear Emergency Exit', true, false, () => {
+        if (!SimEngine.completedSteps.has('used_clear_exit')) {
+          SimEngine.completedSteps.add('used_clear_exit');
+          SimEngine.recordDecision(true, 'Found alternate unobstructed emergency exit! (+15 XP)', 0, 15);
+        }
+      });
+    } else {
+      WorldBuilder.buildDoor(-0.5, -8.5, 0, 'Emergency Exit', true, false, () => {});
+    }
+
+    // Evacuation Map / Hazard Sign
+    const mapSign = WorldBuilder.add('a-box', { position: '4.5 1.5 5.2', rotation: '0 -30 0', width: 1.8, height: 1.2, depth: 0.08, color: '#0f172a' });
+    WorldBuilder.add('a-text', {
+      value: `MISSION BRIEF\n${sc.title}\n\n` + sc.objectives.map((o, i) => `${i + 1}. ${o}`).join('\n'),
+      position: '0 0 0.05', align: 'center', width: 1.7, 'wrap-count': 34, color: '#f8fafc'
+    }, mapSign);
+
+    // Outdoor Assembly Point
+    WorldBuilder.buildAssemblyPoint(0, -11.4, () => {
+      if (!SimEngine.alarmRaised) {
+        SimEngine.recordDecision(false, 'Reached safety, but forgot to pull/verify the fire alarm for others!', -10);
+      }
+      if (!SimEngine.called911) {
+        SimEngine.simulateEmergencyCall();
+      }
+      SimEngine.finishMission(sc.quiz);
+    });
+
+    SimEngine.setObjective(`${sc.objectives[0]} -> ${sc.objectives[sc.objectives.length - 1]}`);
+    speakAndSubtitle(`Scenario ${sc.code}: ${sc.title}. ${sc.desc}`);
+  }
+
+  function handleScenarioToolUse(clickedFireEl) {
+    const ctx = window._activeScenarioFire;
+    if (!ctx) return;
+    const { sc, fireEl } = ctx;
+    const eq = InteractionState.equippedItem;
+    if (!eq) {
+      showToast('Assess whether to evacuate! If small & contained, pick the right extinguisher first.', 'info');
+      return;
+    }
+    if (sc.spreading) {
+      SimEngine.recordDecision(false, 'UNSAFE! Fire is large/spreading! Do NOT fight it — evacuate immediately to the Assembly Point!', -18);
+      return;
+    }
+    if ((sc.fireKind === 'grease' || sc.fireKind === 'electrical') && eq.type === 'water') {
+      SimEngine.recordDecision(false, `CRITICAL MISTAKE! NEVER use water on a ${sc.fireKind} fire! Evacuate or use the proper agent!`, -25);
+      return;
+    }
+    if (!ctx.extinguished) {
+      ctx.extinguished = true;
+      fireEl.setAttribute('fire-fx', 'active: false');
+      SimEngine.fireActive = false;
+      SimEngine.recordDecision(true, `Contained small ${sc.fireKind} fire safely with ${eq.name}! Now evacuate to Assembly Point and notify responders. (+20 XP)`, 5, 20);
+    }
+  }
+
+  /* ============================================================================
+   * 9. DISASTER MANAGEMENT MODULES (EARTHQUAKE, FLOOD, CYCLONE, CHEMICAL)
+   * ========================================================================== */
+  function launchDisaster(disasterId) {
+    const dis = DISASTER_MODULES.find(d => d.id === disasterId);
+    if (!dis) return;
+    enter3DMode();
+    WorldBuilder.clear();
+    SimEngine.resetSession('disaster', dis.id, dis.title, 'beginner');
+    InteractionState.worldBounds = { minX: -9, maxX: 9, minZ: -12.5, maxZ: 9 };
+
+    WorldBuilder.buildFloor(19, 19, dis.id === 'flood' || dis.id === 'chemical' ? 'concrete' : 'wood');
+    WorldBuilder.buildFloor(22, 10, 'grass', -0.02);
+
+    const stepSet = new Set();
+    const markStep = (key, msg, xp = 20) => {
+      if (stepSet.has(key)) return;
+      stepSet.add(key);
+      SimEngine.recordDecision(true, msg, 0, xp);
+      if (stepSet.size >= 3) {
+        SimEngine.setObjective('All safety actions ready — proceed to Safe Assembly / Shelter Point!');
+      }
+    };
+
+    if (disasterId === 'earthquake') {
+      SoundFX.rumble();
+      SimEngine.setObjective('EARTHQUAKE! 1) Drop, Cover, Hold On under sturdy desk 2) Avoid glass/shelf 3) Evacuate outside');
+      const desk = WorldBuilder.add('a-box', { position: '-2.2 0.45 0', width: 1.8, height: 0.9, depth: 1.1, color: '#78350f' });
+      WorldBuilder.add('a-text', { value: 'STURDY DESK\n(DROP, COVER, HOLD ON)', position: '0 0.8 0', align: 'center', width: 2.5, color: '#22c55e' }, desk);
+      WorldBuilder.bindInteract(desk, 'Drop, Cover & Hold On Under Desk', () => {
+        if (!InteractionState.crouching) toggleCrouch();
+        markStep('cover', 'Drop, Cover, and Hold On completed! Wait for shaking to subside before moving.', 25);
+      });
+      const glass = WorldBuilder.add('a-box', { position: '4.5 1.5 -1', width: 2.2, height: 2.4, depth: 0.1, color: '#7dd3fc', material: 'opacity: 0.5; transparent: true' });
+      WorldBuilder.bindInteract(glass, 'Unsecured Tall Glass Window', () => {
+        SimEngine.recordDecision(false, 'Stay away from glass windows and tall unanchored shelves during earthquakes!', -12);
+      });
+      WorldBuilder.buildDoor(-0.5, -8.5, 0, 'Exit to Open Safe Ground', true, false, () => {});
+      WorldBuilder.buildAssemblyPoint(0, -11.2, () => {
+        if (!stepSet.has('cover')) SimEngine.recordDecision(false, 'Always Drop, Cover, and Hold On during active shaking before evacuating!', -15);
+        SimEngine.finishMission(dis.quiz);
+      });
+    } else if (disasterId === 'flood') {
+      SimEngine.setObjective('FLOOD WARNING! 1) Pack Emergency Kit 2) Avoid Flooded Road 3) Move to Higher Safe Ground');
+      // Flooded low road plane
+      const water = WorldBuilder.add('a-plane', { position: '-3.5 0.06 -4.5', rotation: '-90 0 0', width: 7.5, height: 6.5, color: '#0284c7', material: 'opacity: 0.78; transparent: true' });
+      WorldBuilder.bindInteract(water, 'Moving Floodwater Roadway', () => {
+        SimEngine.recordDecision(false, 'TURN AROUND, DON\'T DROWN! Never walk or drive across moving floodwater!', -20);
+      });
+      const kit = WorldBuilder.add('a-box', { position: '3.5 0.5 2.0', width: 0.8, height: 0.5, depth: 0.6, color: '#ef4444' });
+      WorldBuilder.add('a-text', { value: 'EMERGENCY\nSUPPLY KIT', position: '0 0.6 0', align: 'center', width: 2.0, color: '#fef08a' }, kit);
+      WorldBuilder.bindInteract(kit, 'Collect Emergency Supply Kit', () => markStep('kit', 'Collected water, flashlight, first aid, and emergency documents! (+20 XP)'));
+
+      // Elevated Safe Hill / Platform
+      WorldBuilder.add('a-box', { position: '4.5 0.6 -8.5', width: 4.5, height: 1.2, depth: 4.5, color: '#15803d' });
+      WorldBuilder.buildAssemblyPoint(4.5, -8.5, () => SimEngine.finishMission(dis.quiz));
+    } else if (disasterId === 'cyclone') {
+      SimEngine.setObjective('CYCLONE ALERT! 1) Check Weather Alert 2) Secure Outdoor Items 3) Collect Kit 4) Enter Interior Shelter');
+      const loose = WorldBuilder.add('a-box', { position: '-4.0 0.4 1.5', width: 1.1, height: 0.8, depth: 0.9, color: '#f59e0b' });
+      WorldBuilder.bindInteract(loose, 'Secure Loose Outdoor Patio Object', () => {
+        loose.setAttribute('color', '#22c55e');
+        markStep('secure', 'Secured loose outdoor items so high winds do not turn them into projectiles! (+20 XP)');
+      });
+      const kit = WorldBuilder.add('a-box', { position: '3.5 0.4 2.0', width: 0.7, height: 0.5, depth: 0.5, color: '#38bdf8' });
+      WorldBuilder.bindInteract(kit, 'Pack Emergency Kit & Radio', () => markStep('kit', 'Emergency radio, water, and flashlight ready! (+20 XP)'));
+      WorldBuilder.buildAssemblyPoint(0, -9.5, () => SimEngine.finishMission(dis.quiz));
+    } else if (disasterId === 'chemical') {
+      SimEngine.setObjective('CHEMICAL LEAK! 1) Inspect Placard from SAFE distance 2) Do NOT touch drum 3) Evacuate UPWIND');
+      const drum = WorldBuilder.add('a-cylinder', { position: '-3.5 0.6 -3.5', radius: 0.45, height: 1.2, color: '#eab308' });
+      WorldBuilder.add('a-plane', { position: '0 0.2 0.46', width: 0.6, height: 0.6, material: `src: ${TextureCache.chem_diamond.src}; shader: flat` }, drum);
+      WorldBuilder.bindInteract(drum, 'Touch / Approach Leaking Chemical Drum', () => {
+        SimEngine.recordDecision(false, 'HAZMAT DANGER! Never touch or breathe fumes from unknown leaking containers!', -22);
+      });
+      const bino = WorldBuilder.add('a-box', { position: '2.5 1.1 2.0', width: 1.2, height: 0.8, depth: 0.1, color: '#0f172a' });
+      WorldBuilder.add('a-text', { value: 'OBSERVE PLACARD\nFROM SAFE DISTANCE\n(NFPA: Health 2, Fire 3, OX)', position: '0 0 0.06', align: 'center', width: 1.9, color: '#fef08a' }, bino);
+      WorldBuilder.bindInteract(bino, 'Read Hazmat Placard Safely', () => {
+        markStep('placard', 'Recorded NFPA diamond placard safely without approaching the spill! (+25 XP)', 25);
+      });
+      WorldBuilder.buildAssemblyPoint(4.5, -10.5, () => {
+        SimEngine.simulateEmergencyCall();
+        SimEngine.finishMission(dis.quiz);
+      });
+    }
+    speakAndSubtitle(`${dis.title}: ${dis.desc}`);
+  }
+
+  /* ============================================================================
+   * 10. EMERGENCY EQUIPMENT ROOM (13 INTERACTIVE 3D ITEMS + ROTATE/ZOOM + QUIZ)
+   * ========================================================================== */
+  function launchEquipmentRoom() {
+    enter3DMode();
+    WorldBuilder.clear();
+    SimEngine.resetSession('equipment', 'equipment_room', 'Emergency Equipment Inspection Hall', 'beginner');
+    InteractionState.worldBounds = { minX: -10, maxX: 10, minZ: -9, maxZ: 9 };
+    WorldBuilder.buildFloor(22, 20, 'concrete');
+    WorldBuilder.buildWall(0, 1.8, -9, 22, 3.6, 0.4, '#1e293b');
+    WorldBuilder.buildWall(-10, 1.8, 0, 0.4, 3.6, 20, '#334155');
+    WorldBuilder.buildWall(10, 1.8, 0, 0.4, 3.6, 20, '#334155');
+
+    SimEngine.setObjective('Click or press E on any of the 13 emergency equipment pedestals to inspect, rotate, zoom, and take its quiz.');
+
+    EQUIPMENT_ITEMS.forEach((item, idx) => {
+      const col = idx % 5;
+      const row = Math.floor(idx / 5);
+      const x = -6.8 + col * 3.4;
+      const z = -5.5 + row * 4.2;
+
+      const ped = WorldBuilder.add('a-cylinder', { position: `${x} 0.45 ${z}`, radius: 0.48, height: 0.9, color: '#334155' });
+      const prop = WorldBuilder.add('a-entity', { position: `${x} 1.22 ${z}` });
+      buildEquipment3DModel(prop, item.id);
+      WorldBuilder.add('a-text', { value: item.name, position: `${x} 1.85 ${z}`, align: 'center', width: 2.3, color: '#fef08a' });
+
+      WorldBuilder.bindInteract(ped, `Inspect ${item.name}`, () => openEquipmentInspectModal(item));
+      WorldBuilder.bindInteract(prop, `Inspect ${item.name}`, () => openEquipmentInspectModal(item));
+    });
+  }
+
+  function buildEquipment3DModel(parent, id) {
+    const colorMap = {
+      eq_extinguisher: '#dc2626', eq_alarm: '#b91c1c', eq_detector: '#f8fafc', eq_flashlight: '#eab308',
+      eq_blanket: '#ef4444', eq_coat: '#f59e0b', eq_helmet: '#facc15', eq_boots: '#111827',
+      eq_gloves: '#b45309', eq_scba: '#38bdf8', eq_firstaid: '#f8fafc', eq_signage: '#16a34a', eq_rescue: '#f97316'
+    };
+    const c = colorMap[id] || '#94a3b8';
+    if (id === 'eq_extinguisher' || id === 'eq_scba') {
+      WorldBuilder.add('a-cylinder', { radius: 0.14, height: 0.52, color: c }, parent);
+      WorldBuilder.add('a-cylinder', { radius: 0.04, height: 0.14, position: '0 0.3 0', color: '#0f172a' }, parent);
+    } else if (id === 'eq_helmet') {
+      WorldBuilder.add('a-sphere', { radius: 0.22, color: c, 'theta-length': 95 }, parent);
+    } else if (id === 'eq_detector') {
+      WorldBuilder.add('a-cylinder', { radius: 0.22, height: 0.08, color: c }, parent);
+    } else if (id === 'eq_flashlight') {
+      WorldBuilder.add('a-cylinder', { radius: 0.07, height: 0.42, rotation: '0 0 90', color: c }, parent);
+    } else {
+      WorldBuilder.add('a-box', { width: 0.36, height: 0.38, depth: 0.22, color: c }, parent);
+    }
+  }
+
+  /* Free Exploration Launcher */
+  function launchFreeExploration(envKind) {
+    const map = {
+      hub: () => { enter3DMode(); buildHubLobby(); },
+      home: () => { launchScenario('house_fire', 'beginner'); SimEngine.mode = 'free'; SoundFX.stopAlarm(); SimEngine.setObjective('Free Exploration: Roam freely with no penalties.'); },
+      office: () => { launchScenario('office_fire', 'beginner'); SimEngine.mode = 'free'; SoundFX.stopAlarm(); SimEngine.setObjective('Free Exploration: Inspect exits, alarms & layout.'); },
+      forest: () => { launchScenario('wildfire_forest', 'beginner'); SimEngine.mode = 'free'; SoundFX.stopAlarm(); SimEngine.setObjective('Free Exploration: Explore wildfire terrain & wind cues.'); },
+      equipment: () => launchEquipmentRoom()
+    };
+    (map[envKind] || map.hub)();
+  }
+
+  /* ============================================================================
+   * 11. UI CONTROLLERS, MODALS, QUIZZES, DASHBOARD & MENU RENDERERS
+   * ========================================================================== */
+  let currentTab = 'home';
+
+  function isModalOpen() {
+    return !document.getElementById('modal-backdrop').classList.contains('hidden');
+  }
+
+  function closeModal() {
+    document.getElementById('modal-backdrop').classList.add('hidden');
+    SimEngine.paused = false;
+  }
+
+  function openModalHtml(html) {
+    if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
+    document.getElementById('modal-content').innerHTML = html;
+    document.getElementById('modal-backdrop').classList.remove('hidden');
+  }
+
+  function enter3DMode() {
+    document.getElementById('menu-overlay').classList.add('hidden');
+    document.getElementById('game-hud').classList.remove('hidden');
+    document.getElementById('desktop-reticle').classList.remove('hidden');
+  }
+
+  function openMenuTab(tab = 'home') {
+    SoundFX.stopAlarm();
+    if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
+    SimEngine.paused = true;
+    document.getElementById('menu-overlay').classList.remove('hidden');
+    document.getElementById('game-hud').classList.add('hidden');
+    document.getElementById('desktop-reticle').classList.add('hidden');
+    document.getElementById('interact-prompt').classList.add('hidden');
+    renderMenuTab(tab);
+  }
+
+  function togglePauseMenu() {
+    if (isModalOpen()) { closeModal(); return; }
+    SimEngine.paused = true;
+    openModalHtml(`
+      <h2>Simulation Paused</h2>
+      <p style="color:var(--muted);">Active Session: <strong>${SimEngine.title}</strong> | Safety Score: <strong>${SimEngine.score}</strong></p>
+      <div class="choice-list">
+        <button class="btn primary" id="pause-resume">Resume Simulation</button>
+        <button class="btn" id="pause-restart">Restart Current Activity</button>
+        <button class="btn" id="pause-call">Simulate 911 / Emergency Call</button>
+        <button class="btn danger" id="pause-exit">Return to Main Academy Menu</button>
+      </div>
+    `);
+    document.getElementById('pause-resume').onclick = () => closeModal();
+    document.getElementById('pause-restart').onclick = () => {
+      closeModal();
+      if (SimEngine.mode === 'academy') launchAcademy(SimEngine.currentId);
+      else if (SimEngine.mode === 'lab') launchFireLab();
+      else if (SimEngine.mode === 'scenario') launchScenario(SimEngine.currentId, SimEngine.difficulty);
+      else if (SimEngine.mode === 'disaster') launchDisaster(SimEngine.currentId);
+      else if (SimEngine.mode === 'equipment') launchEquipmentRoom();
+      else buildHubLobby();
+    };
+    document.getElementById('pause-call').onclick = () => { closeModal(); SimEngine.simulateEmergencyCall(); };
+    document.getElementById('pause-exit').onclick = () => { closeModal(); openMenuTab('home'); };
+  }
+
+  function runQuizModal(title, questions, onFinish) {
+    let idx = 0;
+    let correct = 0;
+    function renderQ() {
+      const q = questions[idx];
+      openModalHtml(`
+        <h2>${title}</h2>
+        <p style="color:var(--muted);">Question ${idx + 1} of ${questions.length}</p>
+        <p style="font-size:1.08rem; font-weight:700;">${q.q}</p>
+        <div class="choice-list" id="quiz-choices"></div>
+        <div id="quiz-exp" class="disclaimer-box hidden"></div>
+        <div style="margin-top:14px; text-align:right;">
+          <button class="btn primary hidden" id="quiz-next">${idx + 1 < questions.length ? 'Next Question' : 'View Results'}</button>
+        </div>
+      `);
+      const list = document.getElementById('quiz-choices');
+      q.opts.forEach((opt, i) => {
+        const b = document.createElement('button');
+        b.className = 'choice-btn';
+        b.textContent = opt;
+        b.onclick = () => {
+          list.querySelectorAll('button').forEach(btn => btn.disabled = true);
+          if (i === q.ans) {
+            b.classList.add('correct');
+            correct += 1;
+            SoundFX.chime();
+          } else {
+            b.classList.add('wrong');
+            list.children[q.ans].classList.add('correct');
+            SoundFX.bad();
+          }
+          const exp = document.getElementById('quiz-exp');
+          exp.textContent = (i === q.ans ? 'Correct: ' : 'Explanation: ') + q.exp;
+          exp.classList.remove('hidden');
+          document.getElementById('quiz-next').classList.remove('hidden');
+        };
+        list.appendChild(b);
+      });
+      document.getElementById('quiz-next').onclick = () => {
+        idx += 1;
+        if (idx < questions.length) renderQ();
+        else { closeModal(); onFinish(correct); }
+      };
+    }
+    renderQ();
+  }
+
+  function openDecisionModal(title, prompt, options, onDone) {
+    openModalHtml(`
+      <h2>${title}</h2>
+      <p>${prompt}</p>
+      <div class="choice-list" id="dec-list"></div>
+    `);
+    const list = document.getElementById('dec-list');
+    options.forEach(o => {
+      const b = document.createElement('button');
+      b.className = 'choice-btn';
+      b.textContent = o.label;
+      b.onclick = () => {
+        closeModal();
+        SimEngine.recordDecision(o.good, o.feedback, o.delta || 0, o.xp || 0);
+        onDone();
+      };
+      list.appendChild(b);
+    });
+  }
+
+  function showMissionReportModal(rep) {
+    const m = String(Math.floor(rep.timeSec / 60)).padStart(2, '0');
+    const s = String(rep.timeSec % 60).padStart(2, '0');
+    const goodCount = rep.decisions.filter(d => d.good).length;
+    const badCount = rep.decisions.filter(d => !d.good).length;
+    const medalEmoji = rep.medal === 'Gold' ? '🥇' : (rep.medal === 'Silver' ? '🥈' : (rep.medal === 'Bronze' ? '🥉' : '📘'));
+
+    openModalHtml(`
+      <h2>${medalEmoji} Performance Report: ${rep.title}</h2>
+      <div class="stats-strip" style="margin-bottom:14px;">
+        <div class="stat-pill"><div class="label">Status</div><div class="val" style="color:var(--safe);">${rep.status}</div></div>
+        <div class="stat-pill"><div class="label">Safety Score</div><div class="val">${rep.finalScore}/100</div></div>
+        <div class="stat-pill"><div class="label">Medal</div><div class="val">${rep.medal}</div></div>
+        <div class="stat-pill"><div class="label">Time</div><div class="val">${m}:${s}</div></div>
+        <div class="stat-pill"><div class="label">XP Earned</div><div class="val">+${rep.xpEarned} XP</div></div>
+      </div>
+      <div class="two-col">
+        <div class="card">
+          <h3>Decision Breakdown</h3>
+          <p>Hazards Identified: <strong>${rep.hazardsFound}/${rep.hazardsTotal || rep.hazardsFound}</strong></p>
+          <p>Correct Safety Actions: <strong style="color:var(--safe);">${goodCount}</strong></p>
+          <p>Unsafe / Penalty Actions: <strong style="color:var(--danger);">${badCount}</strong></p>
+          <ul style="margin:6px 0 0 18px; padding:0; font-size:0.84rem; color:var(--muted);">
+            ${rep.decisions.slice(-6).map(d => `<li style="color:${d.good ? '#86efac' : '#fca5a5'}">${d.msg}</li>`).join('') || '<li>Completed objectives safely.</li>'}
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Recommendations for Improvement</h3>
+          <ul style="margin:6px 0 0 18px; padding:0; font-size:0.86rem; color:var(--muted); line-height:1.5;">
+            ${rep.recommendations.map(r => `<li>${r}</li>`).join('')}
+          </ul>
+          <div class="disclaimer-box">Educational Simulator Notice: Follow local fire services and official emergency procedures in real life.</div>
+        </div>
+      </div>
+      <div style="margin-top:16px; display:flex; gap:10px; justify-content:flex-end;">
+        <button class="btn" id="rep-menu">Return to Academy Menu</button>
+        <button class="btn primary" id="rep-continue">Continue Training</button>
+      </div>
+    `);
+    document.getElementById('rep-menu').onclick = () => { closeModal(); openMenuTab('home'); };
+    document.getElementById('rep-continue').onclick = () => { closeModal(); openMenuTab('scenarios'); };
+  }
+
+  /* Interactive Equipment Inspector Modal (Rotate + Zoom + Purpose/Limitations + Quiz) */
+  function openEquipmentInspectModal(item) {
+    let angle = 25;
+    let zoom = 1.0;
+    if (!profile.equipmentStudied[item.id]) profile.equipmentStudied[item.id] = { inspected: true, quizPassed: false };
+    else profile.equipmentStudied[item.id].inspected = true;
+    saveProfile();
+
+    openModalHtml(`
+      <h2>🧰 ${item.name}</h2>
+      <div class="tag-row" style="margin-bottom:10px;">
+        <span class="tag">${item.category}</span>
+        <span class="tag warn">Training Inspection Only</span>
+      </div>
+      <div class="two-col">
+        <div class="card" style="align-items:center; justify-content:center; text-align:center;">
+          <canvas id="eq-preview-canvas" width="240" height="190" style="background:#0b1320; border-radius:10px; border:1px solid var(--border-soft); cursor:grab;"></canvas>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <button class="btn sm" id="eq-rot-l">⟲ Rotate</button>
+            <button class="btn sm" id="eq-rot-r">⟳ Rotate</button>
+            <button class="btn sm" id="eq-zoom-in">🔍+</button>
+            <button class="btn sm" id="eq-zoom-out">🔍-</button>
+          </div>
+          <small style="color:var(--muted);">Drag preview or use buttons/wheel to rotate &amp; zoom</small>
+        </div>
+        <div class="card">
+          <p><strong>Purpose:</strong> ${item.purpose}</p>
+          <p><strong>When Used:</strong> ${item.whenUsed}</p>
+          <p><strong>Limitations:</strong> ${item.limitations}</p>
+          <div class="disclaimer-box">Simulator inspection does NOT qualify users to operate real emergency or firefighting equipment.</div>
+        </div>
+      </div>
+      <div style="margin-top:14px; display:flex; gap:10px; justify-content:flex-end;">
+        <button class="btn" id="eq-close">Close</button>
+        <button class="btn primary" id="eq-quiz">Take Equipment Quiz (+20 XP)</button>
+      </div>
+    `);
+
+    const canvas = document.getElementById('eq-preview-canvas');
+    const ctx = canvas.getContext('2d');
+    function drawEq() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.scale(zoom, zoom);
+      const wScale = Math.max(0.35, Math.abs(Math.cos(angle * Math.PI / 180)));
+      ctx.fillStyle = '#dc2626';
+      if (item.id === 'eq_helmet') {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(0, 10, 48, Math.PI, 0); ctx.fill();
+        ctx.fillRect(-56, 8, 112, 12);
+      } else if (item.id === 'eq_detector') {
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.ellipse(0, 0, 56 * wScale + 14, 46, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(16 * wScale, 0, 5, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = item.id === 'eq_scba' ? '#38bdf8' : (item.id === 'eq_signage' ? '#16a34a' : '#dc2626');
+        ctx.fillRect(-34 * wScale - 10, -52, (68 * wScale) + 20, 104);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-34 * wScale - 10, -14, (68 * wScale) + 20, 22);
+      }
+      ctx.restore();
+    }
+    drawEq();
+
+    let dragging = false, lx = 0;
+    canvas.onmousedown = (e) => { dragging = true; lx = e.clientX; };
+    window.addEventListener('mouseup', () => dragging = false);
+    canvas.onmousemove = (e) => { if (dragging) { angle += (e.clientX - lx) * 1.1; lx = e.clientX; drawEq(); } };
+    canvas.onwheel = (e) => { e.preventDefault(); zoom = Math.max(0.6, Math.min(1.65, zoom - e.deltaY * 0.001)); drawEq(); };
+    document.getElementById('eq-rot-l').onclick = () => { angle -= 25; drawEq(); };
+    document.getElementById('eq-rot-r').onclick = () => { angle += 25; drawEq(); };
+    document.getElementById('eq-zoom-in').onclick = () => { zoom = Math.min(1.65, zoom + 0.15); drawEq(); };
+    document.getElementById('eq-zoom-out').onclick = () => { zoom = Math.max(0.6, zoom - 0.15); drawEq(); };
+    document.getElementById('eq-close').onclick = () => closeModal();
+    document.getElementById('eq-quiz').onclick = () => {
+      runQuizModal(`Equipment Check: ${item.name}`, [{ ...item.quiz }], (correct) => {
+        profile.stats.equipmentQuizTotal += 1;
+        if (correct > 0) {
+          profile.stats.equipmentQuizCorrect += 1;
+          if (!profile.equipmentStudied[item.id].quizPassed) {
+            profile.equipmentStudied[item.id].quizPassed = true;
+            profile.xp += 20;
+            showToast(`Passed ${item.name} quiz! +20 XP`, 'good');
+          }
+        }
+        saveProfile(); evaluateAchievements();
+      });
+    };
+  }
+
+  /* Daily Challenge Selector */
+  function getDailyChallenge() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (profile.dailyChallenge.date !== today) {
+      const dayIdx = new Date().getDate() % SCENARIO_MISSIONS.length;
+      profile.dailyChallenge = { date: today, id: SCENARIO_MISSIONS[dayIdx].id, completed: false };
+      saveProfile();
+    }
+    return {
+      ...profile.dailyChallenge,
+      scenario: SCENARIO_MISSIONS.find(s => s.id === profile.dailyChallenge.id) || SCENARIO_MISSIONS[0]
+    };
+  }
+
+  function renderTopStats() {
+    const strip = document.getElementById('menu-stats-strip');
+    const lvl = getTrainingLevel(profile.xp);
+    const doneM = Object.keys(profile.completedMissions).length;
+    const safety = getOverallSafetyScore();
+    const badges = Object.keys(profile.achievements).length;
+    const pct = getTrainingProgressPct();
+    strip.innerHTML = `
+      <div class="stat-pill"><div class="label">Level</div><div class="val">Lv.${lvl}</div></div>
+      <div class="stat-pill"><div class="label">Total XP</div><div class="val">${profile.xp}</div></div>
+      <div class="stat-pill"><div class="label">Missions</div><div class="val">${doneM}/14</div></div>
+      <div class="stat-pill"><div class="label">Safety Score</div><div class="val" style="color:var(--safe);">${safety}%</div></div>
+      <div class="stat-pill"><div class="label">Badges</div><div class="val">${badges}/${ACHIEVEMENTS_DEF.length}</div></div>
+      <div class="stat-pill"><div class="label">Progress</div><div class="val">${pct}%</div></div>
+    `;
+  }
+
+  function renderMenuTab(tab) {
+    currentTab = tab;
+    renderTopStats();
+    document.querySelectorAll('#main-nav .nav-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+
+    const el = document.getElementById('menu-content');
+    const daily = getDailyChallenge();
+
+    if (tab === 'start') {
+      // Smart Start Training: launches next incomplete Academy Level or Residential House Fire
+      const nextLvl = ACADEMY_LEVELS.find(l => !profile.completedAcademy[l.id]);
+      if (nextLvl) launchAcademy(nextLvl.id);
+      else launchScenario('house_fire', 'beginner');
+      return;
+    }
+
+    if (tab === 'home') {
+      const pct = getTrainingProgressPct();
+      el.innerHTML = `
+        <div class="section-header">
+          <div>
+            <h2>Welcome, Emergency Response Trainee</h2>
+            <p>Learn fire prevention, hazard detection, evacuation decision-making, PASS extinguisher technique, and multi-disaster safety in VR &amp; Desktop 3D.</p>
+          </div>
+          <button class="btn primary" id="home-enter-hub">Explore 3D Academy Bay</button>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;">
+          <h3>Overall Academy Completion <span>${pct}%</span></h3>
+          <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
+          <p>Daily Training Challenge (${daily.date}): <strong>Scenario ${daily.scenario.code}: ${daily.scenario.title}</strong> — ${daily.completed ? '<span style="color:var(--safe);">Completed (+60 XP claimed)</span>' : 'Bonus +60 XP available!'}</p>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn primary" id="home-daily-go">Launch Daily Challenge</button>
+            <button class="btn" id="home-l1-go">Start Level 1 Fundamentals</button>
+            <button class="btn" id="home-house-go">Play Residential House Fire</button>
+          </div>
+        </div>
+
+        <div class="grid-cards">
+          <div class="card"><h3>🎓 Progressive Academy</h3><p>5 structured training levels + Final Integrated Assessment with interactive 3D rooms &amp; quizzes.</p><button class="btn" onclick="renderMenuTab('academy')">Open Academy</button></div>
+          <div class="card"><h3>🔥 14 Scenario Missions</h3><p>House, Kitchen, Office, School, Hotel, Industrial, Wildfire, Mall, Restaurant, Lab, Warehouse, Substation, Vehicle &amp; Smoke.</p><button class="btn" onclick="renderMenuTab('scenarios')">Browse Missions</button></div>
+          <div class="card"><h3>🌍 Disaster Preparedness</h3><p>Interactive Earthquake, Flood, Cyclone &amp; Chemical Hazard training simulations.</p><button class="btn" onclick="renderMenuTab('disasters')">Open Disasters</button></div>
+          <div class="card"><h3>🧯 Equipment &amp; Fire Lab</h3><p>Test PASS technique on Class A/B/C/F fires and inspect 13 interactive 3D emergency tools.</p><button class="btn" onclick="launchEquipmentRoom()">Enter Equipment Hall</button></div>
+        </div>
+
+        <div class="disclaimer-box">
+          <strong>Educational Safety Disclaimer:</strong> This simulator is an educational training tool only. It does <strong>not</strong> replace certified firefighter instruction, official workplace safety training, or guidance from local emergency authorities. Emergency calls inside the simulator are 100% simulated.
+        </div>
+      `;
+      document.getElementById('home-enter-hub').onclick = () => { enter3DMode(); buildHubLobby(); };
+      document.getElementById('home-daily-go').onclick = () => launchScenario(daily.scenario.id, 'intermediate');
+      document.getElementById('home-l1-go').onclick = () => launchAcademy('level_1');
+      document.getElementById('home-house-go').onclick = () => launchScenario('house_fire', 'beginner');
+    }
+
+    else if (tab === 'academy') {
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Training Academy — Progressive Learning (Levels 1–5)</h2><p>Complete each module's interactive 3D training and knowledge check to build core safety mastery.</p></div>
+        </div>
+        <div class="grid-cards">
+          ${ACADEMY_LEVELS.map(l => {
+            const done = profile.completedAcademy[l.id];
+            return `
+              <div class="card">
+                <h3>${l.title} ${done ? '<span class="tag safe">Done ' + done.score + '%</span>' : '<span class="tag">Pending</span>'}</h3>
+                <p>${l.summary}</p>
+                <button class="btn primary" onclick="launchAcademy('${l.id}')">${done ? 'Replay Level' : 'Start Level'}</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    else if (tab === 'scenarios') {
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Interactive Scenario Missions (14 Scenarios)</h2><p>Choose difficulty: Beginner (guided), Intermediate (multi-hazard), or Advanced (blocked exits &amp; faster smoke).</p></div>
+          <div>
+            <label>Difficulty: </label>
+            <select id="scenario-diff-select">
+              <option value="beginner">Beginner (Guided)</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced (Time-Sensitive)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-cards">
+          ${SCENARIO_MISSIONS.map(s => {
+            const rec = profile.completedMissions[s.id];
+            return `
+              <div class="card">
+                <h3>Scenario ${s.code}: ${s.title} ${rec ? `<span class="tag safe">${rec.medal} (${rec.bestScore})</span>` : ''}</h3>
+                <p>${s.desc}</p>
+                <div class="tag-row"><span class="tag">${s.env.toUpperCase()}</span><span class="tag warn">${s.spreading ? 'Evacuate Priority' : 'Assess & Respond'}</span></div>
+                <button class="btn primary" onclick="launchScenario('${s.id}', document.getElementById('scenario-diff-select').value)">Deploy Mission</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    else if (tab === 'disasters') {
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Disaster Management Beyond Fire</h2><p>Practice life-saving response and prevention for earthquakes, floods, severe cyclones, and chemical spills.</p></div>
+        </div>
+        <div class="grid-cards">
+          ${DISASTER_MODULES.map(d => {
+            const rec = profile.completedDisasters[d.id];
+            return `
+              <div class="card">
+                <h3>${d.icon} ${d.title} ${rec ? `<span class="tag safe">${rec.score}%</span>` : ''}</h3>
+                <p>${d.desc}</p>
+                <button class="btn primary" onclick="launchDisaster('${d.id}')">Launch Simulation</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    else if (tab === 'lab') {
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Fire Safety &amp; Extinguisher Laboratory</h2><p>Practice Fire Classes, PASS technique (Pull, Aim, Squeeze, Sweep), escape-route verification, and when NOT to fight a fire.</p></div>
+          <button class="btn primary" onclick="launchFireLab()">Enter 3D Fire Safety Lab</button>
+        </div>
+        <div class="grid-cards">
+          <div class="card"><h3>Class A (Wood, Paper, Cloth)</h3><p>Use Water, Foam, or ABC Dry Powder. Ensure fire is small and exit is behind you.</p></div>
+          <div class="card"><h3>Class B (Flammable Liquids)</h3><p>Use Foam, CO2, or Dry Powder. Never blast liquids with a solid water stream.</p></div>
+          <div class="card"><h3>Class C/E (Electrical Equipment)</h3><p>Use CO2 or Dry Powder. <strong>NEVER use Water</strong> — severe electrocution hazard!</p></div>
+          <div class="card"><h3>Class F/K (Cooking Oil &amp; Grease)</h3><p>Use Wet Chemical or Fire Blanket (or lid). <strong>NEVER use Water</strong> — violent oil explosion!</p></div>
+        </div>
+      `;
+    }
+
+    else if (tab === 'equipment') {
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Emergency Equipment Room (13 Interactive Items)</h2><p>Walk the 3D Equipment Hall or inspect any item below to rotate, zoom, learn limitations, and pass its quiz.</p></div>
+          <button class="btn primary" onclick="launchEquipmentRoom()">Enter 3D Equipment Hall</button>
+        </div>
+        <div class="grid-cards">
+          ${EQUIPMENT_ITEMS.map(it => {
+            const st = profile.equipmentStudied[it.id];
+            return `
+              <div class="card">
+                <h3>${it.name} ${st?.quizPassed ? '<span class="tag safe">Mastered</span>' : ''}</h3>
+                <p>${it.purpose}</p>
+                <button class="btn" onclick='openEquipmentInspectModal(EQUIPMENT_ITEMS.find(x => x.id === "${it.id}"))'>Inspect &amp; Quiz</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    else if (tab === 'free') {
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Free Exploration Mode</h2><p>Explore environments freely with no timers or score deductions to study room layouts, exits, and safety equipment.</p></div>
+        </div>
+        <div class="grid-cards">
+          <div class="card"><h3>🚒 Fire Station Hub</h3><p>Walk around the training academy bay and fire engine.</p><button class="btn primary" onclick="launchFreeExploration('hub')">Explore Hub</button></div>
+          <div class="card"><h3>🏠 Residential House</h3><p>Study kitchen, living corridor, smoke detector &amp; exits.</p><button class="btn primary" onclick="launchFreeExploration('home')">Explore House</button></div>
+          <div class="card"><h3>🏢 Multi-Floor Office</h3><p>Inspect elevator warnings, alarm pulls, and stair exits.</p><button class="btn primary" onclick="launchFreeExploration('office')">Explore Office</button></div>
+          <div class="card"><h3>🌲 Forest &amp; Wildfire Zone</h3><p>Explore outdoor pathways, wind cues &amp; safe zones.</p><button class="btn primary" onclick="launchFreeExploration('forest')">Explore Forest</button></div>
+          <div class="card"><h3>🧰 Equipment Hall</h3><p>Roam the 13 emergency equipment pedestals.</p><button class="btn primary" onclick="launchFreeExploration('equipment')">Explore Equipment</button></div>
+        </div>
+      `;
+    }
+
+    else if (tab === 'dashboard') {
+      const mVals = Object.values(profile.completedMissions);
+      const best = mVals.length ? Math.max(...mVals.map(m => m.bestScore)) : 0;
+      const avg = mVals.length ? Math.round(mVals.reduce((a, b) => a + b.bestScore, 0) / mVals.length) : 0;
+      const hazAcc = profile.stats.correctDecisions + profile.stats.incorrectDecisions > 0
+        ? Math.round((profile.stats.correctDecisions / (profile.stats.correctDecisions + profile.stats.incorrectDecisions)) * 100) : 100;
+      const evacAcc = profile.stats.evacTotal > 0 ? Math.round((profile.stats.evacCorrect / profile.stats.evacTotal) * 100) : 100;
+      const eqScore = `${Object.values(profile.equipmentStudied).filter(e => e.quizPassed).length} / ${EQUIPMENT_ITEMS.length}`;
+
+      const improvements = [];
+      if (Object.keys(profile.completedAcademy).length < 5) improvements.push('Complete all 5 Training Academy levels to strengthen fundamentals.');
+      if (hazAcc < 80) improvements.push('Review extinguisher class rules and avoid unsafe actions in smoke.');
+      if (Object.keys(profile.completedDisasters).length < 4) improvements.push('Practice non-fire modules (Earthquake, Flood, Cyclone, Chemical).');
+      if (!improvements.length) improvements.push('Strong overall readiness! Challenge yourself on Advanced scenario difficulty.');
+
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Personal Training Performance Dashboard</h2><p>Saved locally in your browser via localStorage.</p></div>
+          <button class="btn danger" id="btn-reset-progress">Reset Progress</button>
+        </div>
+        <div class="grid-cards">
+          <div class="card"><h3>Training Rank &amp; XP</h3><p>Level <strong>${getTrainingLevel(profile.xp)}</strong> &bull; <strong>${profile.xp} XP</strong></p></div>
+          <div class="card"><h3>Mission Scores</h3><p>Completed: <strong>${mVals.length}/14</strong> &bull; Highest: <strong>${best}%</strong> &bull; Average: <strong>${avg}%</strong></p></div>
+          <div class="card"><h3>Decision &amp; Hazard Accuracy</h3><p><strong>${hazAcc}%</strong> (${profile.stats.correctDecisions} safe / ${profile.stats.incorrectDecisions} unsafe)</p></div>
+          <div class="card"><h3>Evacuation Decision Accuracy</h3><p><strong>${evacAcc}%</strong> (${profile.stats.evacCorrect}/${profile.stats.evacTotal} safe runs)</p></div>
+          <div class="card"><h3>Equipment Knowledge</h3><p>Quizzes Mastered: <strong>${eqScore}</strong></p></div>
+          <div class="card"><h3>Areas for Improvement</h3><ul style="margin:0 0 0 18px; padding:0; color:var(--muted); font-size:0.86rem;">${improvements.map(i => `<li>${i}</li>`).join('')}</ul></div>
+        </div>
+      `;
+      document.getElementById('btn-reset-progress').onclick = () => {
+        openModalHtml(`
+          <h2>Confirm Progress Reset</h2>
+          <p>Are you sure you want to permanently clear all XP, completed missions, badges, and dashboard statistics?</p>
+          <div style="display:flex; gap:10px; justify-content:flex-end;">
+            <button class="btn" onclick="closeModal()">Cancel</button>
+            <button class="btn danger" id="confirm-reset-yes">Yes, Reset All Progress</button>
+          </div>
+        `);
+        document.getElementById('confirm-reset-yes').onclick = () => {
+          localStorage.removeItem(STORAGE_KEY);
+          profile = loadProfile();
+          applyAccessibilitySettings();
+          closeModal();
+          renderMenuTab('dashboard');
+          showToast('Training progress reset.', 'info');
+        };
+      };
+    }
+
+    else if (tab === 'achievements') {
+      const golds = Object.values(profile.completedMissions).filter(m => m.medal === 'Gold').length;
+      const silvers = Object.values(profile.completedMissions).filter(m => m.medal === 'Silver').length;
+      const bronzes = Object.values(profile.completedMissions).filter(m => m.medal === 'Bronze').length;
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Achievements, Medals &amp; Scoring Rules</h2><p>Medals earned: 🥇 Gold (${golds}) &bull; 🥈 Silver (${silvers}) &bull; 🥉 Bronze (${bronzes})</p></div>
+        </div>
+        <div class="grid-cards">
+          ${ACHIEVEMENTS_DEF.map(a => {
+            const unlocked = !!profile.achievements[a.id];
+            return `
+              <div class="card" style="opacity:${unlocked ? 1 : 0.65}; border-color:${unlocked ? 'var(--safe)' : 'var(--border-soft)'};">
+                <h3>${a.icon} ${a.name} ${unlocked ? '<span class="tag safe">Unlocked</span>' : '<span class="tag">Locked</span>'}</h3>
+                <p>${a.desc}</p>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="card" style="margin-top:14px;">
+          <h3>Transparent Safety Scoring Breakdown</h3>
+          <p><strong>Points &amp; XP Awarded:</strong> Fixing hazards (+15 XP), pulling fire alarms (+20 XP), simulated 911 calls (+20 XP), guiding occupants (+20 XP), closing smoke doors (+15 XP), choosing clear alternate exits (+15 XP), and prioritizing evacuation over risky firefighting.</p>
+          <p><strong>Point Deductions:</strong> Using elevators in fire (-18), water on electrical/grease fires (-25), approaching large spreading fires (-15 to -20), standing upright in thick smoke (-5), ignoring alarms (-10).</p>
+        </div>
+      `;
+    }
+
+    else if (tab === 'settings') {
+      const s = profile.settings;
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>Settings, Accessibility &amp; Meta Quest 3S VR Comfort</h2><p>Customize audio, subtitles, text scale, contrast, and VR locomotion comfort.</p></div>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <h3>Audio &amp; Accessibility</h3>
+            <div class="range-row"><label>Audio Volume (${Math.round(s.volume * 100)}%)</label><input type="range" id="set-vol" min="0" max="1" step="0.05" value="${s.volume}"></div>
+            <div class="range-row"><label>Mute Sound Effects</label><input type="checkbox" id="set-mute" ${s.muted ? 'checked' : ''}></div>
+            <div class="range-row"><label>Subtitles for Guidance</label><input type="checkbox" id="set-sub" ${s.subtitles ? 'checked' : ''}></div>
+            <div class="range-row"><label>Voice TTS Guidance</label><input type="checkbox" id="set-tts" ${s.voiceGuidance ? 'checked' : ''}></div>
+            <div class="range-row"><label>Text Size</label>
+              <select id="set-text">
+                <option value="small" ${s.textSize === 'small' ? 'selected' : ''}>Small</option>
+                <option value="medium" ${s.textSize === 'medium' ? 'selected' : ''}>Medium</option>
+                <option value="large" ${s.textSize === 'large' ? 'selected' : ''}>Large</option>
+              </select>
+            </div>
+            <div class="range-row"><label>High Contrast Indicators</label><input type="checkbox" id="set-hc" ${s.highContrast ? 'checked' : ''}></div>
+            <div class="range-row"><label>Guided Hints Enabled</label><input type="checkbox" id="set-hints" ${s.hints ? 'checked' : ''}></div>
+          </div>
+
+          <div class="card">
+            <h3>Meta Quest 3S Comfort Options</h3>
+            <div class="range-row"><label>VR Movement Method</label>
+              <select id="set-vrloc">
+                <option value="teleport" ${s.vrLocomotion === 'teleport' ? 'selected' : ''}>Teleport (Recommended)</option>
+                <option value="smooth" ${s.vrLocomotion === 'smooth' ? 'selected' : ''}>Smooth Thumbstick</option>
+              </select>
+            </div>
+            <div class="range-row"><label>VR Turning Mode</label>
+              <select id="set-vrturn">
+                <option value="snap" ${s.vrTurnMode === 'snap' ? 'selected' : ''}>Snap Turn (Comfortable)</option>
+                <option value="smooth" ${s.vrTurnMode === 'smooth' ? 'selected' : ''}>Smooth Turn</option>
+              </select>
+            </div>
+            <div class="range-row"><label>Snap Turn Angle</label>
+              <select id="set-vrsnap">
+                <option value="30" ${s.vrSnapAngle === 30 ? 'selected' : ''}>30°</option>
+                <option value="45" ${s.vrSnapAngle === 45 ? 'selected' : ''}>45°</option>
+                <option value="60" ${s.vrSnapAngle === 60 ? 'selected' : ''}>60°</option>
+              </select>
+            </div>
+            <div class="range-row"><label>Posture Mode</label>
+              <select id="set-vrpost">
+                <option value="standing" ${s.vrPosture === 'standing' ? 'selected' : ''}>Standing (1.6m)</option>
+                <option value="seated" ${s.vrPosture === 'seated' ? 'selected' : ''}>Seated (1.25m)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      `;
+      const bind = (id, key, type = 'val') => {
+        document.getElementById(id).onchange = (e) => {
+          profile.settings[key] = type === 'chk' ? e.target.checked : (type === 'num' ? Number(e.target.value) : e.target.value);
+          saveProfile(); applyAccessibilitySettings();
+          if (id === 'set-vol') renderMenuTab('settings');
+        };
+      };
+      bind('set-vol', 'volume', 'num');
+      bind('set-mute', 'muted', 'chk');
+      bind('set-sub', 'subtitles', 'chk');
+      bind('set-tts', 'voiceGuidance', 'chk');
+      bind('set-text', 'textSize');
+      bind('set-hc', 'highContrast', 'chk');
+      bind('set-hints', 'hints', 'chk');
+      bind('set-vrloc', 'vrLocomotion');
+      bind('set-vrturn', 'vrTurnMode');
+      bind('set-vrsnap', 'vrSnapAngle', 'num');
+      bind('set-vrpost', 'vrPosture');
+    }
+
+    else if (tab === 'howto') {
+      el.innerHTML = `
+        <div class="section-header">
+          <div><h2>How to Play &amp; WebXR Launch Instructions</h2><p>Controls for Desktop Mouse/Keyboard and Meta Quest 3S Controllers.</p></div>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <h3>🖥️ Desktop Controls</h3>
+            <p><span class="kbd">W A S D</span> or Arrow Keys: Move</p>
+            <p><span class="kbd">Mouse</span>: Click scene to lock pointer and look around (or click-and-drag)</p>
+            <p><span class="kbd">E</span> or <span class="kbd">Left Click</span>: Interact with doors, hazards, alarms, NPCs, &amp; exits</p>
+            <p><span class="kbd">F</span>: Use equipped extinguisher / fire blanket (PASS steps)</p>
+            <p><span class="kbd">C</span>: Stay Low / Crouch beneath smoke</p>
+            <p><span class="kbd">Space</span>: Jump &bull; <span class="kbd">Mouse Wheel</span>: Zoom &bull; <span class="kbd">ESC</span>: Pause / Menu</p>
+          </div>
+          <div class="card">
+            <h3>🥽 Meta Quest 3S WebXR Controls</h3>
+            <p><strong>Left Thumbstick:</strong> Push forward to aim Teleport arc; release to teleport (or smooth move in Settings)</p>
+            <p><strong>Right Thumbstick:</strong> Snap Turn left/right</p>
+            <p><strong>Trigger:</strong> Point laser ray and select/interact or spray PASS</p>
+            <p><strong>Grip:</strong> Use equipped tool (Right) / Stay Low Crouch (Left)</p>
+            <p><strong>X Button:</strong> Open VR Quick Menu &bull; <strong>A Button:</strong> Crouch</p>
+          </div>
+        </div>
+        <div class="card" style="margin-top:14px;">
+          <h3>Running in a Compatible WebXR Browser (Meta Quest 3S)</h3>
+          <p>1. Host this single <code>index.html</code> file over <strong>HTTPS</strong> or <code>http://localhost</code> (WebXR requires a secure origin; e.g., <code>npx serve .</code> or <code>python -m http.server 8080</code> with Quest connected via ADB reverse or HTTPS).</p>
+          <p>2. Open the URL in the <strong>Meta Quest Browser</strong> on your Meta Quest 3S, launch a training level or mission, and click <strong>Enter VR (Quest 3S)</strong> in the bottom-right HUD (or the A-Frame VR goggles button).</p>
+          <p>3. On Desktop Chrome, Edge, or Firefox, open <code>index.html</code> directly or via local server and play immediately with keyboard + mouse.</p>
+        </div>
+        <div class="disclaimer-box">
+          <strong>Educational Safety Disclaimer:</strong> This application is strictly an educational simulator. Real emergencies require following local emergency services, building safety officers, and certified responders. Never enter burning or smoke-filled structures in real life.
+        </div>
+      `;
+    }
+  }
+
+  /* ============================================================================
+   * 12. APPLICATION BOOTSTRAP
+   * ========================================================================== */
+  window.addEventListener('DOMContentLoaded', () => {
+    applyAccessibilitySettings();
+
+    const scene = document.getElementById('sim-scene');
+    const bootstrapWorld = () => {
+      initProceduralTextures();
+      buildHubLobby();
+      renderMenuTab('home');
+    };
+
+    if (scene.hasLoaded) bootstrapWorld();
+    else scene.addEventListener('loaded', bootstrapWorld);
+
+    // Nav rail click handlers
+    document.querySelectorAll('#main-nav .nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => renderMenuTab(btn.dataset.tab));
+    });
+
+    // HUD buttons
+    document.getElementById('hud-menu-btn').onclick = () => togglePauseMenu();
+    document.getElementById('hud-hint-btn').onclick = () => {
+      if (!profile.settings.hints) { showToast('Hints are disabled in Settings.', 'info'); return; }
+      showToast(`Hint: ${SimEngine.objectiveText}`, 'info');
+    };
+    document.getElementById('btn-toggle-crouch').onclick = () => toggleCrouch();
+    document.getElementById('btn-sim-call').onclick = () => SimEngine.simulateEmergencyCall();
+    document.getElementById('btn-enter-vr').onclick = () => {
+      const s = document.getElementById('sim-scene');
+      if (s && s.enterVR) s.enterVR().catch(() => showToast('WebXR VR session requires a headset or WebXR emulator on HTTPS/localhost.', 'info'));
+    };
+  });
+  </script>
+</body>
+</html>
